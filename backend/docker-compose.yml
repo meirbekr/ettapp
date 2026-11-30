@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ettapp
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ettapp}
+      POSTGRES_DB: ettapp
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ettapp"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://ettapp:${DB_PASSWORD:-ettapp}@db:5432/ettapp?sslmode=disable
+      ADMIN_PHONES: ${ADMIN_PHONES:-}
+      DEV_MODE: ${DEV_MODE:-true}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/data/uploads
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:

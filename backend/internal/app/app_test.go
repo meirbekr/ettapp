@@ -1,0 +1,285 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Integration test against a real Postgres. Set TEST_DATABASE_URL to run, e.g.
+// postgres://ettapp:ettapp@localhost:5432/ettapp_test?sslmode=disable
+func setup(t *testing.T) *httptest.Server {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if _, err := db.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(db, Config{UploadDir: t.TempDir(), AdminPhones: []string{"+77000000000"}, DevMode: true}, nil).Handler())
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+type client struct {
+	t     *testing.T
+	base  string
+	token string
+}
+
+func (c *client) do(method, path string, body any, want int) map[string]any {
+	c.t.Helper()
+	var rd *bytes.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	} else {
+		rd = bytes.NewReader(nil)
+	}
+	req, _ := http.NewRequest(method, c.base+path, rd)
+	req.Header.Set("Content-Type", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	return c.send(req, want)
+}
+
+func (c *client) send(req *http.Request, want int) map[string]any {
+	c.t.Helper()
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var raw any
+	_ = json.NewDecoder(res.Body).Decode(&raw)
+	if res.StatusCode != want {
+		c.t.Fatalf("%s %s: status %d, want %d: %v", req.Method, req.URL.Path, res.StatusCode, want, raw)
+	}
+	switch v := raw.(type) {
+	case map[string]any:
+		return v
+	case []any:
+		return map[string]any{"list": v}
+	}
+	return nil
+}
+
+func login(t *testing.T, base, phone string) *client {
+	c := &client{t: t, base: base}
+	code := c.do("POST", "/api/auth/code", map[string]string{"phone": phone}, 200)["dev_code"].(string)
+	c.do("POST", "/api/auth/verify", map[string]string{"phone": phone, "code": "0000x"}, 400)
+	c.token = c.do("POST", "/api/auth/verify", map[string]string{"phone": phone, "code": code}, 200)["token"].(string)
+	return c
+}
+
+func (c *client) createLot(fields map[string]string, photo []byte) map[string]any {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		mw.WriteField(k, v)
+	}
+	if photo != nil {
+		fw, _ := mw.CreateFormFile("photo", "cow.png")
+		fw.Write(photo)
+	}
+	mw.Close()
+	req, _ := http.NewRequest("POST", c.base+"/api/lots", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	return c.send(req, 201)
+}
+
+// 1x1 PNG
+var png1 = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82")
+
+func TestFullFlow(t *testing.T) {
+	srv := setup(t)
+	farmer := login(t, srv.URL, "8 701 111 22 33")
+	alma := login(t, srv.URL, "+7 (702) 222-33-44")
+	bolat := login(t, srv.URL, "7033334455")
+	admin := login(t, srv.URL, "+77000000000")
+	anon := &client{t: t, base: srv.URL}
+
+	if me := admin.do("GET", "/api/me", nil, 200); me["is_admin"] != true {
+		t.Fatal("admin flag missing")
+	}
+	anon.do("POST", "/api/lots/1/claims", map[string]any{}, 401)
+
+	lot := farmer.createLot(map[string]string{
+		"species": "sheep", "sex": "m", "age_years": "1.5", "carcass_kg": "22", "price_per_kg": "3600",
+		"place": "Аршалынский р-н", "farmer_name": "Ерлан",
+	}, png1)
+	id := int(lot["id"].(float64))
+	if lot["slots_total"].(float64) != 18 || lot["photo_url"] == "" {
+		t.Fatalf("bad lot: %v", lot)
+	}
+	path := fmt.Sprintf("/api/lots/%d", id)
+
+	// Photo is served.
+	res, _ := http.Get(srv.URL + lot["photo_url"].(string))
+	if res.StatusCode != 200 {
+		t.Fatalf("photo: %d", res.StatusCode)
+	}
+
+	// Extras alone are refused.
+	alma.do("POST", path+"/claims", map[string]any{"slots": []string{"neck"}, "name": "Алма", "address": "Астана, Кенесары 1"}, 400)
+	// Алма takes both жамбас and the neck.
+	o := alma.do("POST", path+"/claims", map[string]any{"slots": []string{"jamb_L", "jamb_R", "neck"}, "name": "Алма", "address": "Астана, Кенесары 1"}, 201)
+	if len(o["items"].([]any)) != 3 {
+		t.Fatalf("order: %v", o)
+	}
+	// Now an extra is fine for Алма, address remembered from profile.
+	alma.do("POST", path+"/claims", map[string]any{"slots": []string{"tail"}}, 201)
+	// Conflict for Болат.
+	bolat.do("POST", path+"/claims", map[string]any{"slots": []string{"jamb_L", "ortan_L"}, "name": "Болат", "address": "Астана, Абая 5"}, 409)
+
+	got := bolat.do("GET", path, nil, 200)
+	mine := 0
+	for _, s := range got["slots"].([]any) {
+		if s.(map[string]any)["mine"] == true {
+			mine++
+		}
+	}
+	if got["slots_taken"].(float64) != 4 || mine != 0 {
+		t.Fatalf("taken=%v mine=%d", got["slots_taken"], mine)
+	}
+
+	// Farmer can't move to packed before full; buyer can't see packages.
+	farmer.do("POST", path+"/status", map[string]string{"status": "packed"}, 409)
+	bolat.do("GET", path+"/packages", nil, 403)
+
+	// Болат takes everything else, concurrently with a racing duplicate request.
+	var rest []string
+	for _, s := range got["slots"].([]any) {
+		m := s.(map[string]any)
+		if m["taken"] == false {
+			rest = append(rest, m["id"].(string))
+		}
+	}
+	var wg sync.WaitGroup
+	codes := make([]int, 2)
+	for i := range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			b, _ := json.Marshal(map[string]any{"slots": rest, "name": "Болат", "address": "Астана, Абая 5"})
+			req, _ := http.NewRequest("POST", srv.URL+path+"/claims", bytes.NewReader(b))
+			req.Header.Set("Authorization", "Bearer "+bolat.token)
+			r, err := http.DefaultClient.Do(req)
+			if err == nil {
+				codes[i] = r.StatusCode
+				r.Body.Close()
+			}
+		}()
+	}
+	wg.Wait()
+	if !((codes[0] == 201 && codes[1] == 409) || (codes[0] == 409 && codes[1] == 201)) {
+		t.Fatalf("race codes: %v", codes)
+	}
+
+	got = anon.do("GET", path, nil, 200)
+	if got["status"] != "full" || got["butcher_date"] == "" {
+		t.Fatalf("lot should be full: %v %v", got["status"], got["butcher_date"])
+	}
+	alma.do("DELETE", "/api/orders/1", nil, 409) // too late to cancel
+
+	pk := farmer.do("GET", path+"/packages", nil, 200)["list"].([]any)
+	if len(pk) != 2 {
+		t.Fatalf("packages: %v", pk)
+	}
+	if p := pk[0].(map[string]any); p["phone"] != nil || p["address"] != nil {
+		t.Fatalf("farmer must not see contacts: %v", p)
+	}
+
+	farmer.do("POST", path+"/status", map[string]string{"status": "shipping"}, 403)
+	farmer.do("POST", path+"/status", map[string]string{"status": "packed"}, 200)
+	admin.do("POST", path+"/status", map[string]string{"status": "shipping"}, 200)
+
+	bolat.do("GET", "/api/admin/deliveries", nil, 403)
+	dl := admin.do("GET", "/api/admin/deliveries", nil, 200)["list"].([]any)
+	if len(dl) != 2 || dl[0].(map[string]any)["address"] == "" || dl[0].(map[string]any)["delivery_status"] != "shipping" {
+		t.Fatalf("deliveries: %v", dl)
+	}
+	var total float64
+	for _, d := range dl {
+		total += d.(map[string]any)["total_price"].(float64)
+	}
+	if total != got["total_price"].(float64) {
+		t.Fatalf("sum of orders %v != lot total %v", total, got["total_price"])
+	}
+	for _, d := range dl {
+		oid := int(d.(map[string]any)["id"].(float64))
+		admin.do("PATCH", fmt.Sprintf("/api/admin/orders/%d", oid), map[string]string{"delivery_status": "delivered"}, 200)
+	}
+	if st := anon.do("GET", path, nil, 200)["status"]; st != "delivered" {
+		t.Fatalf("lot status %v", st)
+	}
+	if o := alma.do("GET", "/api/my/orders", nil, 200)["list"].([]any); len(o) != 1 || o[0].(map[string]any)["delivery_status"] != "delivered" {
+		t.Fatalf("my orders: %v", o)
+	}
+}
+
+func TestCancelAndDelete(t *testing.T) {
+	srv := setup(t)
+	farmer := login(t, srv.URL, "87011112233")
+	buyer := login(t, srv.URL, "87022223344")
+	lot := farmer.createLot(map[string]string{"species": "horse", "sex": "c", "age_years": "4", "carcass_kg": "180", "price_per_kg": "3800", "place": "Ақмола", "farmer_name": "Ерлан"}, nil)
+	if lot["slots_total"].(float64) != 19 {
+		t.Fatalf("horse slots: %v", lot["slots_total"])
+	}
+	path := fmt.Sprintf("/api/lots/%d", int(lot["id"].(float64)))
+	o := buyer.do("POST", path+"/claims", map[string]any{"slots": []string{"ortan_R"}, "name": "Алма", "address": "Астана"}, 201)
+	farmer.do("DELETE", path, nil, 409)
+	buyer.do("DELETE", fmt.Sprintf("/api/orders/%d", int(o["id"].(float64))), nil, 204)
+	buyer.do("DELETE", path, nil, 409)
+	farmer.do("DELETE", path, nil, 204)
+	farmer.do("GET", path, nil, 404)
+}
+
+func TestPhones(t *testing.T) {
+	for in, want := range map[string]string{"8 701 111 22 33": "+77011112233", "+7 (702) 222-33-44": "+77022223344", "7033334455": "+77033334455"} {
+		if got, ok := NormalizePhone(in); !ok || got != want {
+			t.Errorf("%q -> %q", in, got)
+		}
+	}
+	for _, bad := range []string{"123", "+1 555 123 4567", ""} {
+		if _, ok := NormalizePhone(bad); ok {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestSharesSumTo100(t *testing.T) {
+	for _, sp := range speciesList {
+		sum := 0.0
+		for _, p := range Parts(sp.Key) {
+			if p.Paired {
+				sum += 2 * p.Share
+			} else {
+				sum += p.Share
+			}
+		}
+		if sum != 100 {
+			t.Errorf("%s: shares sum to %v", sp.Key, sum)
+		}
+	}
+}
