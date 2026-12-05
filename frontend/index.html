@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script>/* тема до отрисовки, чтобы не мигало: светлая по умолчанию */try{if(localStorage.getItem('ett-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
 </head>
 <body>
 <div id="demo" class="demo" hidden></div>
@@ -17,6 +18,7 @@
     <a class="logo" href="#/">ett<b>app</b></a>
     <nav class="menu" id="menu"></nav>
     <div class="lang" role="group" aria-label="Язык / Тіл"><button data-l="ru">Рус</button><button data-l="kz">Қаз</button></div>
+    <button class="theme" id="theme" type="button"></button>
     <button class="burger" id="burger" aria-expanded="false" aria-controls="menu">☰</button>
   </div>
 </header>
