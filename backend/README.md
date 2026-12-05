@@ -13,6 +13,7 @@
 cp .env.example .env        # поменяйте пароль и телефоны админов
 docker compose up -d --build
 curl localhost:8080/health  # {"status":"ok"}
+# сайт: http://localhost:3000 (сервис web в docker-compose, см. ../frontend)
 ```
 
 Без Docker: поднимите Postgres и запустите
@@ -34,6 +35,7 @@ TEST_DATABASE_URL=postgres://ettapp:ettapp@localhost:5432/ettapp_test?sslmode=di
 | `ADMIN_PHONES` | телефоны админов (служба доставки), через запятую |
 | `DEV_MODE` | `true` — код входа приходит в ответе API, а не по SMS |
 | `CORS_ORIGIN` | адрес фронтенда, `*` по умолчанию |
+| `SEED_DEMO` | `true` — заполнить пустую базу демо-фермами, тушами и заказами (телефоны +7 700 000 …) |
 
 ## Как устроено
 

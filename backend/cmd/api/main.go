@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/meirbekr/ettapp/backend/internal/app"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/meirbekr/ettapp/backend/internal/app"
 )
 
 func env(k, def string) string {
@@ -46,6 +46,13 @@ func main() {
 	if err := app.Migrate(ctx, db); err != nil {
 		slog.Error("migrate", "err", err)
 		os.Exit(1)
+	}
+
+	if env("SEED_DEMO", "") == "true" {
+		if err := app.SeedDemo(ctx, db); err != nil {
+			slog.Error("seed demo", "err", err)
+			os.Exit(1)
+		}
 	}
 
 	cfg := app.Config{

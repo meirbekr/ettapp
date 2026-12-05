@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ettapp — фермерское мясо долями</title>
+<meta name="description" content="Свежее мясо жылқы от фермеров вокруг Астаны. Покупайте тушу вместе, долями по жіліктерам.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="demo" class="demo" hidden></div>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#/">ett<b>app</b></a>
+    <nav class="menu" id="menu"></nav>
+    <div class="lang" role="group" aria-label="Язык / Тіл"><button data-l="ru">Рус</button><button data-l="kz">Қаз</button></div>
+    <button class="burger" id="burger" aria-expanded="false" aria-controls="menu">☰</button>
+  </div>
+</header>
+<main><div class="wrap" id="view"></div></main>
+<footer><div class="wrap" id="foot"></div></footer>
+<dialog id="dlg"></dialog>
+
+<script src="js/config.js"></script>
+<script src="js/demo-catalog.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/mock.js"></script>
+<script src="js/api.js"></script>
+<script src="js/carcass.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
