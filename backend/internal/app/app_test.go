@@ -255,6 +255,26 @@ func TestCancelAndDelete(t *testing.T) {
 	farmer.do("GET", path, nil, 404)
 }
 
+func TestWholeOnly(t *testing.T) {
+	srv := setup(t)
+	farmer := login(t, srv.URL, "87011112233")
+	buyer := login(t, srv.URL, "87022223344")
+	lot := farmer.createLot(map[string]string{"species": "horse", "sex": "f", "age_years": "6", "carcass_kg": "250", "price_per_kg": "3900", "place": "Аршалы", "farmer_name": "Ерлан", "whole_only": "true"}, nil)
+	if lot["whole_only"] != true {
+		t.Fatalf("whole_only not saved: %v", lot)
+	}
+	path := fmt.Sprintf("/api/lots/%d", int(lot["id"].(float64)))
+	buyer.do("POST", path+"/claims", map[string]any{"slots": []string{"ortan_R"}, "name": "Алма", "address": "Астана"}, 400)
+	var all []string
+	for _, s := range buyer.do("GET", path, nil, 200)["slots"].([]any) {
+		all = append(all, s.(map[string]any)["id"].(string))
+	}
+	buyer.do("POST", path+"/claims", map[string]any{"slots": all, "name": "Алма", "address": "Астана"}, 201)
+	if st := buyer.do("GET", path, nil, 200)["status"]; st != "full" {
+		t.Fatalf("status %v", st)
+	}
+}
+
 func TestPhones(t *testing.T) {
 	for in, want := range map[string]string{"8 701 111 22 33": "+77011112233", "+7 (702) 222-33-44": "+77022223344", "7033334455": "+77033334455"} {
 		if got, ok := NormalizePhone(in); !ok || got != want {

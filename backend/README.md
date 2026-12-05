@@ -13,6 +13,7 @@
 cp .env.example .env        # поменяйте пароль и телефоны админов
 docker compose up -d --build
 curl localhost:8080/health  # {"status":"ok"}
+# сайт: http://localhost:3000 (сервис web в docker-compose, см. ../frontend)
 ```
 
 Без Docker: поднимите Postgres и запустите
@@ -34,6 +35,7 @@ TEST_DATABASE_URL=postgres://ettapp:ettapp@localhost:5432/ettapp_test?sslmode=di
 | `ADMIN_PHONES` | телефоны админов (служба доставки), через запятую |
 | `DEV_MODE` | `true` — код входа приходит в ответе API, а не по SMS |
 | `CORS_ORIGIN` | адрес фронтенда, `*` по умолчанию |
+| `SEED_DEMO` | `true` — заполнить пустую базу демо-фермами, тушами и заказами (телефоны +7 700 000 …) |
 
 ## Как устроено
 
@@ -50,6 +52,7 @@ SMS-провайдер пока не подключён: код пишется �
 
 **Правила покупки.**
 - Минимум один жілік на покупателя; дополнительные части только вместе с жіліком.
+- Соғым (`whole_only=true`): фермер продаёт животное только целиком, покупатель берёт сразу все части.
 - Одну часть нельзя продать дважды (блокировка туши в транзакции + первичный ключ).
 - Пока туша не собрана, покупатель может отменить заказ целиком.
 - Когда занята последняя часть, статус становится `full`, а `butcher_date` = следующий день (время Казахстана, UTC+5).
@@ -71,7 +74,7 @@ SMS-провайдер пока не подключён: код пишется �
 | `GET /api/me`, `PATCH /api/me` `{name, address}` | вошедший | профиль |
 | `GET /api/lots?status=open` | все | список туш (по умолчанию все недоставленные) |
 | `GET /api/lots/{id}` | все | туша со всеми частями: `taken`, `mine` |
-| `POST /api/lots` (multipart) | фермер | `species, sex, age_years, carcass_kg, price_per_kg, place, farmer_name, photo` |
+| `POST /api/lots` (multipart) | фермер | `species, sex, age_years, carcass_kg, price_per_kg, place, farmer_name, photo, whole_only` |
 | `DELETE /api/lots/{id}` | фермер | снять, пока никто ничего не взял |
 | `GET /api/farmer/lots` | фермер | мои животные |
 | `GET /api/lots/{id}/packages` | фермер, админ | пакеты: имя покупателя и его части |
