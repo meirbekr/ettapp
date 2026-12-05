@@ -78,6 +78,10 @@
     $('#burger').setAttribute('aria-expanded', 'false');
     $('#burger').setAttribute('aria-label', t('menu'));
     document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === I18N.lang));
+    const dark = document.documentElement.dataset.theme === 'dark';
+    $('#theme').textContent = dark ? '☀' : '☾';
+    $('#theme').title = t(dark ? 'theme_light' : 'theme_dark');
+    $('#theme').setAttribute('aria-label', $('#theme').title);
     const demo = $('#demo');
     demo.hidden = !API.demo;
     if (API.demo) { demo.innerHTML = `${t('demo_bar')}<button id="reset">${t('demo_reset')}</button>`; $('#reset').onclick = () => { Mock.reset(); API.logout(); go(); }; }
@@ -506,6 +510,12 @@
     catch (e) { fail(e, go); }
   }
   document.querySelectorAll('.lang button').forEach(b => b.onclick = () => { I18N.set(b.dataset.l); go(); });
+  $('#theme').onclick = () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('ett-theme', dark ? 'dark' : 'light'); } catch (e) {}
+    renderChrome(location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]);
+  };
   $('#burger').onclick = () => { const m = $('#menu'); m.classList.toggle('open'); $('#burger').setAttribute('aria-expanded', m.classList.contains('open')); };
   window.addEventListener('hashchange', go);
 

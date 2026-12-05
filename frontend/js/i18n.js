@@ -3,7 +3,7 @@ window.I18N = (function () {
   const T = {
     ru: {
       nav_catalog: 'Каталог', nav_whole: 'Соғым', nav_farmers: 'Фермерам', nav_investors: 'Инвесторам',
-      nav_orders: 'Мои заказы', nav_cabinet: 'Кабинет фермера', nav_admin: 'Доставка', nav_login: 'Войти', nav_logout: 'Выйти', menu: 'Меню',
+      nav_orders: 'Мои заказы', nav_cabinet: 'Кабинет фермера', nav_admin: 'Доставка', nav_login: 'Войти', nav_logout: 'Выйти', menu: 'Меню', theme_light: 'Светлая тема', theme_dark: 'Тёмная тема',
       demo_bar: 'Демо-режим: сервер не подключён, данные хранятся в этом браузере.', demo_reset: 'Сбросить демо',
       footer: 'ettapp — фермерское мясо долями, напрямую от животноводов вокруг Астаны.',
       loading: 'Загрузка…', err_net: 'Нет связи с сервером. Попробуйте ещё раз.', retry: 'Повторить',
@@ -112,7 +112,7 @@ window.I18N = (function () {
     },
     kz: {
       nav_catalog: 'Каталог', nav_whole: 'Соғым', nav_farmers: 'Фермерлерге', nav_investors: 'Инвесторларға',
-      nav_orders: 'Тапсырыстарым', nav_cabinet: 'Фермер кабинеті', nav_admin: 'Жеткізу', nav_login: 'Кіру', nav_logout: 'Шығу', menu: 'Мәзір',
+      nav_orders: 'Тапсырыстарым', nav_cabinet: 'Фермер кабинеті', nav_admin: 'Жеткізу', nav_login: 'Кіру', nav_logout: 'Шығу', menu: 'Мәзір', theme_light: 'Ашық тақырып', theme_dark: 'Қараңғы тақырып',
       demo_bar: 'Демо режим: сервер қосылмаған, деректер осы браузерде сақталады.', demo_reset: 'Демоны тазалау',
       footer: 'ettapp — Астана маңындағы малшылардан тікелей, үлеспен сатылатын фермер еті.',
       loading: 'Жүктелуде…', err_net: 'Сервермен байланыс жоқ. Қайта көріңіз.', retry: 'Қайталау',
