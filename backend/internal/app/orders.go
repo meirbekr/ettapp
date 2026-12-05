@@ -80,7 +80,8 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	var status, species string
 	var kg float64
 	var price int
-	err = tx.QueryRow(ctx, `SELECT status, species, carcass_kg, price_per_kg FROM lots WHERE id=$1 FOR UPDATE`, id).Scan(&status, &species, &kg, &price)
+	var whole bool
+	err = tx.QueryRow(ctx, `SELECT status, species, carcass_kg, price_per_kg, whole_only FROM lots WHERE id=$1 FOR UPDATE`, id).Scan(&status, &species, &kg, &price, &whole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeErr(w, 404, "Не найдено")
 		return
@@ -135,6 +136,10 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(busy) > 0 {
 		writeErr(w, 409, "Уже заняли: "+strings.Join(busy, ", ")+". Выберите другие части")
+		return
+	}
+	if whole && len(in.Slots) != len(index) {
+		writeErr(w, 400, "Это соғым: животное продаётся только целиком")
 		return
 	}
 	if !hasJilik {

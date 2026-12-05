@@ -3,7 +3,7 @@
 // Правила те же: минимум один жілік, одну часть нельзя продать дважды,
 // когда занята последняя часть, туша становится "full".
 window.Mock = (function () {
-  const KEY = 'ett-demo-v1';
+  const KEY = 'ett-demo-v2';
   const CAT = window.ETT_DEMO_CATALOG;
   const ADMIN = '+77000000001';
 
@@ -43,13 +43,14 @@ window.Mock = (function () {
       [2, 'horse', 'f', 4, 180, 4300, 'Шортанды ауданы (70 км)', { 8: ['asyq_L', 'brisket'] }],
       [3, 'cow', 'm', 2, 240, 3400, 'Қосшы (20 км)', { 9: ['ortan_R', 'spine', 'rib_R'] }],
       [2, 'sheep', 'm', 1.5, 22, 3600, 'Шортанды ауданы (70 км)', {}],
+      [1, 'horse', 'f', 6, 250, 3900, 'Аршалы ауданы (50 км)', {}, false, true],
       [4, 'horse', 'c', 5, 230, 4100, 'Целиноград ауданы (35 км)', {
         5: ['jamb_L', 'jamb_R', 'jaya', 'jal'], 6: ['ortan_L', 'ortan_R', 'rib_L'], 7: ['jaur_L', 'jaur_R', 'tokp_L', 'tokp_R', 'neck'],
         8: ['asyq_L', 'asyq_R', 'kari_L', 'kari_R'], 9: ['rib_R', 'spine', 'brisket'] }, true],
     ];
     const db = { users, sessions: {}, codes: {}, lots: [], orders: [], claims: [], seq: { user: 9, lot: 0, order: 0 } };
-    lots.forEach(([farmer, species, sex, age, kg, ppk, place, claims, full], i) => {
-      const l = { id: ++db.seq.lot, farmer_id: farmer, species, sex, age_years: age, carcass_kg: kg, price_per_kg: ppk, place, photo_url: '', status: 'open', created_at: new Date(now - i * 3600e3).toISOString() };
+    lots.forEach(([farmer, species, sex, age, kg, ppk, place, claims, full, whole], i) => {
+      const l = { id: ++db.seq.lot, farmer_id: farmer, species, sex, age_years: age, carcass_kg: kg, price_per_kg: ppk, place, photo_url: '', status: 'open', whole_only: !!whole, created_at: new Date(now - i * 3600e3).toISOString() };
       db.lots.push(l);
       const idx = index(l);
       for (const [b, sl] of Object.entries(claims)) {
@@ -170,7 +171,7 @@ window.Mock = (function () {
           if (nm) u.name = nm;
           if (!u.name) err(400, 'Укажите ваше имя (farmer_name)');
           const ph = f('photo');
-          const l = { id: ++db.seq.lot, farmer_id: u.id, species: sp.key, sex: f('sex'), age_years: age, carcass_kg: kg, price_per_kg: ppk, place, photo_url: ph && ph.size ? URL.createObjectURL(ph) : '', status: 'open', created_at: new Date().toISOString() };
+          const l = { id: ++db.seq.lot, farmer_id: u.id, species: sp.key, sex: f('sex'), age_years: age, carcass_kg: kg, price_per_kg: ppk, place, photo_url: ph && ph.size ? URL.createObjectURL(ph) : '', status: 'open', whole_only: f('whole_only') === 'true', created_at: new Date().toISOString() };
           db.lots.push(l);
           return lotOut(l);
         }
@@ -213,6 +214,7 @@ window.Mock = (function () {
             has = has || idx[s].is_jilik;
           }
           if (busy.length) err(409, 'Уже заняли: ' + busy.join(', ') + '. Выберите другие части');
+          if (l.whole_only && body.slots.length !== Object.keys(idx).length) err(400, 'Это соғым: животное продаётся только целиком');
           if (!has) err(400, 'Нужно взять хотя бы один жілік, дополнительные части только вместе с ним');
           let o = db.orders.find(x => x.lot_id === l.id && x.buyer_id === u.id);
           if (!o) { o = { id: ++db.seq.order, lot_id: l.id, buyer_id: u.id, phone: u.phone, delivery_status: 'waiting' }; db.orders.push(o); }

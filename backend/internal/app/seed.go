@@ -36,23 +36,25 @@ type demoLot struct {
 	price        int
 	place        string
 	full         bool
+	whole        bool             // соғым: only as a whole animal
 	claims       map[int][]string // buyer index -> slots
 }
 
 var demoLots = []demoLot{
-	{0, "horse", "c", 3, 210, 4200, "Аршалы ауданы (50 км)", false, map[int][]string{
+	{0, "horse", "c", 3, 210, 4200, "Аршалы ауданы (50 км)", false, false, map[int][]string{
 		0: {"ortan_L", "jaya"},
 		1: {"jaur_L", "jaur_R", "neck"},
 		2: {"rib_L", "jamb_L"},
 	}},
-	{1, "horse", "f", 4, 180, 4300, "Шортанды ауданы (70 км)", false, map[int][]string{
+	{1, "horse", "f", 4, 180, 4300, "Шортанды ауданы (70 км)", false, false, map[int][]string{
 		3: {"asyq_L", "brisket"},
 	}},
-	{2, "cow", "m", 2, 240, 3400, "Қосшы (20 км)", false, map[int][]string{
+	{2, "cow", "m", 2, 240, 3400, "Қосшы (20 км)", false, false, map[int][]string{
 		4: {"ortan_R", "spine", "rib_R"},
 	}},
-	{1, "sheep", "m", 1.5, 22, 3600, "Шортанды ауданы (70 км)", false, nil},
-	{3, "horse", "c", 5, 230, 4100, "Целиноград ауданы (35 км)", true, map[int][]string{
+	{1, "sheep", "m", 1.5, 22, 3600, "Шортанды ауданы (70 км)", false, false, nil},
+	{0, "horse", "f", 6, 250, 3900, "Аршалы ауданы (50 км)", false, true, nil},
+	{3, "horse", "c", 5, 230, 4100, "Целиноград ауданы (35 км)", true, false, map[int][]string{
 		0: {"jamb_L", "jamb_R", "jaya", "jal"},
 		1: {"ortan_L", "ortan_R", "rib_L"},
 		2: {"jaur_L", "jaur_R", "tokp_L", "tokp_R", "neck"},
@@ -95,9 +97,9 @@ func SeedDemo(ctx context.Context, db *pgxpool.Pool) error {
 	}
 	for _, l := range demoLots {
 		var lotID int64
-		err := tx.QueryRow(ctx, `INSERT INTO lots(farmer_id, species, sex, age_years, carcass_kg, price_per_kg, place)
-			VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-			farmerIDs[l.farmer], l.species, l.sex, l.age, l.kg, l.price, l.place).Scan(&lotID)
+		err := tx.QueryRow(ctx, `INSERT INTO lots(farmer_id, species, sex, age_years, carcass_kg, price_per_kg, place, whole_only)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+			farmerIDs[l.farmer], l.species, l.sex, l.age, l.kg, l.price, l.place, l.whole).Scan(&lotID)
 		if err != nil {
 			return err
 		}

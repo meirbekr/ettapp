@@ -35,6 +35,7 @@ type Lot struct {
 	Place       string     `json:"place"`
 	PhotoURL    string     `json:"photo_url"`
 	Status      string     `json:"status"`
+	WholeOnly   bool       `json:"whole_only"` // соғым: продаётся только целиком
 	CreatedAt   time.Time  `json:"created_at"`
 	FullAt      *time.Time `json:"full_at,omitempty"`
 	ButcherDate string     `json:"butcher_date,omitempty"` // YYYY-MM-DD, morning after the carcass fills up
@@ -51,7 +52,7 @@ type LotSlot struct {
 }
 
 const lotSelect = `SELECT l.id, l.farmer_id, u.name, l.species, l.sex, l.age_years, l.carcass_kg, l.price_per_kg,
-	l.place, l.photo, l.status, l.created_at, l.full_at,
+	l.place, l.photo, l.status, l.whole_only, l.created_at, l.full_at,
 	(SELECT count(*) FROM claims c WHERE c.lot_id = l.id)
 	FROM lots l JOIN users u ON u.id = l.farmer_id `
 
@@ -59,7 +60,7 @@ func scanLot(row pgx.Row) (*Lot, error) {
 	l := &Lot{}
 	var photo string
 	err := row.Scan(&l.ID, &l.FarmerID, &l.FarmerName, &l.Species, &l.Sex, &l.AgeYears, &l.CarcassKG, &l.PricePerKG,
-		&l.Place, &photo, &l.Status, &l.CreatedAt, &l.FullAt, &l.SlotsTaken)
+		&l.Place, &photo, &l.Status, &l.WholeOnly, &l.CreatedAt, &l.FullAt, &l.SlotsTaken)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +171,8 @@ func (s *Server) getLot(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/lots — multipart/form-data: species, sex, age_years, carcass_kg,
-// price_per_kg, place, farmer_name (optional, saved to profile), photo (file).
+// price_per_kg, place, farmer_name (optional, saved to profile), photo (file),
+// whole_only ("true" = соғым, sold only as a whole animal).
 func (s *Server) createLot(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	r.Body = http.MaxBytesReader(w, r.Body, 12<<20)
@@ -224,8 +226,9 @@ func (s *Server) createLot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id int64
-	err = s.db.QueryRow(r.Context(), `INSERT INTO lots(farmer_id, species, sex, age_years, carcass_kg, price_per_kg, place, photo)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, u.ID, species, sex, age, kg, price, place, photo).Scan(&id)
+	whole := f("whole_only") == "true"
+	err = s.db.QueryRow(r.Context(), `INSERT INTO lots(farmer_id, species, sex, age_years, carcass_kg, price_per_kg, place, photo, whole_only)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, u.ID, species, sex, age, kg, price, place, photo, whole).Scan(&id)
 	if err != nil {
 		s.fail(w, r, err)
 		return

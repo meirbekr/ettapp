@@ -55,7 +55,7 @@
     const pct = Math.round(l.slots_taken / l.slots_total * 100);
     const pic = l.photo_url ? `<img src="${esc(API.photo(l.photo_url))}" alt="" loading="lazy">` : Carcass.mini(pct);
     return `<a class="card" href="#/lot/${l.id}">
-      <div class="pic">${pic}<span class="tag ${l.status}">${statusName(l.status)}</span></div>
+      <div class="pic">${pic}<span class="tag ${l.status}">${statusName(l.status)}</span>${l.whole_only ? `<span class="tag" style="left:auto;right:10px">${t('sogym')}</span>` : ''}</div>
       <div class="body">
         <h3>${esc(I18N.speciesName(l.species))} · ${kg1(l.carcass_kg)} ${t('kg')}</h3>
         <div class="mute small">${esc(l.farmer_name)} · ${esc(l.place)}</div>
@@ -135,7 +135,7 @@
     if (lotState.id !== +id) { lotState.id = +id; lotState.sel = new Set(); lotState.side = 'L'; }
     try { const saved = JSON.parse(sessionStorage.getItem('ett-sel') || 'null'); if (saved && saved.id === +id) lotState.sel = new Set(saved.sel); sessionStorage.removeItem('ett-sel'); } catch (e) {}
     const l = await API.lot(id);
-    if (q.get('all') === '1' && l.status === 'open') l.slots.filter(s => !s.taken).forEach(s => lotState.sel.add(s.id));
+    if ((q.get('all') === '1' || l.whole_only) && l.status === 'open') l.slots.filter(s => !s.taken).forEach(s => lotState.sel.add(s.id));
     const open = l.status === 'open';
     view.innerHTML = `
       <h1>${esc(lotTitle(l))}</h1>
@@ -147,7 +147,7 @@
         <span>${t('price')}: <b>${fmt(l.price_per_kg)} ${t('per_kg')}</b></span>
         ${l.butcher_date ? `<span>${t('butcher')}: <b>${I18N.date(l.butcher_date)}</b></span>` : ''}
       </div>
-      ${open ? '' : `<div class="hint">${t('lot_closed')}</div>${track(l.status)}`}
+      ${open ? (l.whole_only ? `<div class="hint"><b>${t('sogym')}.</b> ${t('sogym_note')}</div>` : '') : `<div class="hint">${t('lot_closed')}</div>${track(l.status)}`}
       <div class="lot">
         <div>
           <div class="sides" id="sides"></div>
@@ -173,7 +173,7 @@
     const state = s => s.mine ? 'own' : s.taken ? 'took' : S.sel.has(s.id) ? 'sel' : 'free';
     const toggle = id => {
       const s = l.slots.find(x => x.id === id);
-      if (!open || !s || s.taken) return;
+      if (!open || !s || s.taken || l.whole_only) return;
       S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id);
       drawLot(l);
     };
@@ -188,7 +188,8 @@
     });
 
     // готовые наборы: берём свободную сторону, предпочитая ту, что на экране
-    if (open) {
+    if (open && l.whole_only) $('#presets').innerHTML = '';
+    else if (open) {
       const pick = keys => {
         const out = [];
         for (const k of keys) {
@@ -221,11 +222,11 @@
       <div class="bar">${l.slots.map(s => `<div class="${state(s)}" style="flex:${s.kg}" title="${esc(partName(s, true))}, ${s.kg} ${t('kg')}"></div>`).join('')}</div>
       <div class="barcap"><span>${pctTaken}% ${t('of_carcass')}</span><span>${t('free')}: ${kg1(total - took - kg)} ${t('kg')}</span></div>
       ${open ? `
-        <ul class="sel-list">${sel.map(s => `<li>${esc(partName(s, true))}<span class="num">${kg1(s.kg)} ${t('kg')}</span><button class="x" data-id="${s.id}" aria-label="${t('rm')}">×</button></li>`).join('')}</ul>
+        <ul class="sel-list">${sel.map(s => `<li>${esc(partName(s, true))}<span class="num">${kg1(s.kg)} ${t('kg')}</span>${l.whole_only ? '' : `<button class="x" data-id="${s.id}" aria-label="${t('rm')}">×</button>`}</li>`).join('')}</ul>
         ${sel.length ? '' : `<p class="empty mute small">${t('none_sel')}</p>`}
         <div class="tot"><div>${t('weight')}<b>${kg1(kg)} ${t('kg')}</b>${Math.round(kg / total * 100)}% ${t('of_carcass')}</div><div>${t('sum')}<b>${fmt(sum)} ₸</b>${fmt(l.price_per_kg)} ${t('per_kg')}</div></div>
         <div class="err">${sel.length && !hasJilik ? t('need_jilik') : ''}</div>
-        <button class="btn go" id="book" ${sel.length && hasJilik ? '' : 'disabled'}>${API.user ? t('book') : t('login_book')}</button>`
+        <button class="btn go" id="book" ${sel.length && hasJilik ? '' : 'disabled'}>${l.whole_only ? t('buy_whole') : API.user ? t('book') : t('login_book')}</button>`
       : own.length ? `<p>${t('yours')}: ${own.map(s => esc(partName(s, true))).join(', ')}</p><a class="btn" href="#/orders">${t('to_orders')}</a>` : ''}`;
     $('#panel').querySelectorAll('.x').forEach(b => b.onclick = () => toggle(b.dataset.id));
     const book = $('#book');
@@ -240,7 +241,7 @@
         const c = state(s);
         return `<tr class="${c === 'sel' ? 'rowsel' : ''}"><td><b>${esc(s.name)}</b>${I18N.lang === 'ru' ? ` · ${esc(s.name_ru)}` : ''}${s.is_jilik ? ` <span class="pill j">${t('jilik')}</span>` : ''}<div class="desc">${t('d_' + s.part)}</div></td>
           <td>${s.side ? t(s.side === 'L' ? 'side_l' : 'side_r') : '—'}</td><td class="n">${kg1(s.kg)} ${t('kg')}</td><td class="n">${fmt(s.price)} ₸</td>
-          <td>${c === 'took' ? t('took') : c === 'own' ? `<b>${t('yours')}</b>` : open ? `<button class="tb ${c === 'sel' ? 'on' : ''}" data-id="${s.id}">${c === 'sel' ? t('rm') : t('add')}</button>` : ''}</td></tr>`;
+          <td>${c === 'took' ? t('took') : c === 'own' ? `<b>${t('yours')}</b>` : open && !l.whole_only ? `<button class="tb ${c === 'sel' ? 'on' : ''}" data-id="${s.id}">${c === 'sel' ? t('rm') : t('add')}</button>` : ''}</td></tr>`;
       }).join('') + '</tbody>';
     $('#tbl').querySelectorAll('.tb').forEach(b => b.onclick = () => toggle(b.dataset.id));
   }
@@ -276,30 +277,14 @@
   }
 
   pages.whole = async function whole() {
-    const lots = (await API.lots('open')).filter(l => l.slots_taken === 0);
+    const lots = await API.lots('open');
+    const sogym = lots.filter(l => l.whole_only), free = lots.filter(l => !l.whole_only && l.slots_taken === 0);
     view.innerHTML = `<h1>${t('wh_t')}</h1><p class="lead">${t('wh_p')}</p>
-      <h2>${t('wh_free')}</h2>
-      <div class="cards">${lots.map(l => lotCard(l).replace('href="#/lot/' + l.id + '"', 'href="#/lot/' + l.id + '?all=1"')).join('') || `<p class="mute">${t('wh_none')}</p>`}</div>
-      <h2>${t('wh_form_t')}</h2><p class="mute">${t('wh_form_p')}</p>
-      <form id="sogym" class="box narrow">
-        <label class="f">${t('wh_species')}<select name="species">${CAT.species.map(s => `<option value="${s.key}">${esc(I18N.speciesName(s.key))}</option>`).join('')}</select></label>
-        <div class="grid2"><label class="f">${t('wh_weight')}<input name="kg" type="number" min="10" max="800" inputmode="numeric" placeholder="200"></label>
-        <label class="f">${t('wh_when')}<input name="when" type="month"></label></div>
-        <label class="chk"><input type="checkbox" name="cut" checked> ${t('wh_cut')}</label>
-        <div class="grid2"><label class="f">${t('wh_name')}<input name="name" required value="${esc(API.user ? API.user.name : '')}"></label>
-        <label class="f">${t('wh_phone')}<input name="phone" required type="tel" inputmode="tel" value="${esc(API.user ? API.user.phone : '')}" placeholder="+7 7__ ___ __ __"></label></div>
-        <label class="f">${t('wh_comment')}<textarea name="comment" rows="2"></textarea></label>
-        <button class="btn red" type="submit">${t('wh_send')}</button><div id="whok"></div>
-      </form>`;
-    $('#sogym').onsubmit = e => {
-      e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target));
-      const text = `ettapp: заявка на соғым\n${I18N.speciesName(f.species)}, ~${f.kg || '?'} кг, ${f.when || ''}\n${f.cut ? 'Разделать по жіліктерам' : 'Без разделки'}\n${f.name}, ${f.phone}\n${f.comment || ''}`;
-      const wa = (window.ETT_CONFIG || {}).whatsapp;
-      if (wa) window.open('https://wa.me/' + wa.replace(/\D/g, '') + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
-      else { try { const a = JSON.parse(localStorage.getItem('ett-sogym') || '[]'); a.push({ ...f, at: new Date().toISOString() }); localStorage.setItem('ett-sogym', JSON.stringify(a)); } catch (x) {} }
-      $('#whok').innerHTML = `<div class="ok">${t(wa ? 'wh_ok_wa' : 'wh_ok_local')}</div>`;
-    };
+      <h2>${t('wh_sogym')}</h2>
+      <div class="cards">${sogym.map(lotCard).join('') || `<p class="mute">${t('wh_sogym_none')}</p>`}</div>
+      <h2>${t('wh_free')}</h2><p class="mute">${t('wh_free_p')}</p>
+      <div class="cards">${free.map(l => lotCard(l).replace('href="#/lot/' + l.id + '"', 'href="#/lot/' + l.id + '?all=1"')).join('') || `<p class="mute">${t('wh_none')}</p>`}</div>
+      <div class="box" style="margin-top:32px"><h3>${t('wh_farmer')}</h3><a class="btn red" href="#/cabinet?add=1&whole=1">${t('wh_farmer_go')}</a></div>`;
   };
 
   pages.farmer = async function farmerProfile(q, id) {
@@ -346,8 +331,8 @@
             ${l.slots_taken === 0 ? `<button class="btn sm" data-a="del">${t('cb_remove')}</button>` : ''}</div>
           <div class="pk"></div></div>`;
       }).join('') || `<p class="mute">${t('cb_none')}</p>`}</div>`;
-    $('#addBtn').onclick = () => addForm();
-    if (q.get('add') === '1' || !lots.length) addForm();
+    $('#addBtn').onclick = () => addForm(false);
+    if (q.get('add') === '1' || !lots.length) addForm(q.get('whole') === '1');
     view.querySelectorAll('.item [data-a]').forEach(b => b.onclick = async () => {
       const box = b.closest('.item'), id = box.dataset.id;
       try {
@@ -360,7 +345,7 @@
     });
   };
 
-  function addForm() {
+  function addForm(whole) {
     const box = $('#addForm');
     if (box.innerHTML) { box.scrollIntoView({ behavior: 'smooth' }); return; }
     const u = API.user;
@@ -375,6 +360,7 @@
       </div>
       <label class="f">${t('add_place')}<input name="place" maxlength="80" required placeholder="Аршалы ауданы (50 км)"></label>
       <label class="f">${t('add_photo')}<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <label class="chk"><input type="checkbox" name="whole_only" value="true" ${whole ? 'checked' : ''}> ${t('add_whole')}</label>
       <p class="mute small" id="lotprev"></p><div class="err" id="loterr"></div>
       <button class="btn red" type="submit">${t('add_go')}</button></form>`;
     const f = $('#lotf');
