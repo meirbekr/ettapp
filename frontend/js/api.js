@@ -11,7 +11,11 @@ window.API = (function () {
       const t = setTimeout(() => ctl.abort(), 4000);
       const r = await fetch(st.base + '/api/catalog', { signal: ctl.signal });
       clearTimeout(t);
+      // Хостинг без бэкенда (например, обычный cPanel) может ответить 404 или своей
+      // HTML-страницей с кодом 200. Живой режим только если пришёл настоящий каталог.
       if (!r.ok) throw new Error(r.status);
+      const data = await r.json();
+      if (!data || !Array.isArray(data.species)) throw new Error('not an API');
     } catch (e) { st.mode = 'demo'; }
   }
 
