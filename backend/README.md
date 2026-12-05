@@ -16,6 +16,9 @@ curl localhost:8080/health  # {"status":"ok"}
 # сайт: http://localhost:3000 (сервис web в docker-compose, см. ../frontend)
 ```
 
+Для разработки вместо `up -d` запустите `docker compose watch`: бэкенд будет сам
+пересобираться при изменении кода, а сайт обновляться сразу (подробнее в корневом README).
+
 Без Docker: поднимите Postgres и запустите
 `DATABASE_URL=postgres://... DEV_MODE=true go run ./cmd/api`.
 
