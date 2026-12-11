@@ -101,13 +101,14 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {
 	type sp struct {
 		Species
-		Parts []Part `json:"parts"`
+		Parts  []Part `json:"parts"`
+		Shares int    `json:"shares"`
 	}
 	var out []sp
 	for _, x := range speciesList {
-		out = append(out, sp{x, Parts(x.Key)})
+		out = append(out, sp{x, Parts(x.Key), ShareCount[x.Key]})
 	}
-	writeJSON(w, 200, map[string]any{"species": out, "statuses": lotStatuses})
+	writeJSON(w, 200, map[string]any{"species": out, "share_mix": ShareMix, "statuses": lotStatuses})
 }
 
 // ---- helpers ----
