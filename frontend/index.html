@@ -8,6 +8,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#B3122E">
 <link rel="stylesheet" href="css/style.css">
 <script>/* тема до отрисовки, чтобы не мигало: светлая по умолчанию */try{if(localStorage.getItem('ett-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
 </head>
@@ -15,7 +20,7 @@
 <div id="demo" class="demo" hidden></div>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="#/">ett<b>app</b></a>
+    <a class="logo" href="#/" aria-label="ettapp"><img src="img/logo-pin.svg" alt="" width="30" height="36"><span><b>et</b>tapp</span></a>
     <nav class="menu" id="menu"></nav>
     <div class="lang" role="group" aria-label="Язык / Тіл"><button data-l="ru">Рус</button><button data-l="kz">Қаз</button></div>
     <button class="theme" id="theme" type="button"></button>
