@@ -12,12 +12,13 @@ import (
 )
 
 type OrderItem struct {
-	Slot  string  `json:"slot"`
-	Name  string  `json:"name"`
-	Side  string  `json:"side,omitempty"`
-	Jilik bool    `json:"is_jilik"`
-	KG    float64 `json:"kg"`
-	Price int     `json:"price"`
+	Slot   string    `json:"slot"`
+	Name   string    `json:"name"`
+	NameRU string    `json:"name_ru"`
+	KG     float64   `json:"kg"`
+	Price  int       `json:"price"`
+	Pieces []string  `json:"pieces"`
+	Mix    []MixPart `json:"mix"`
 }
 
 type Order struct {
@@ -37,10 +38,10 @@ type Order struct {
 	TotalPrice     int         `json:"total_price"`
 }
 
-// POST /api/lots/{id}/claims {"slots": ["jamb_L","neck"], "name": "...", "address": "..."}
-// Claims pieces of a carcass for the signed-in buyer. A buyer must hold at
-// least one жілік in the lot; extras only come with a жілік. When the last
-// piece is claimed the lot becomes "full" and is butchered next morning.
+// POST /api/lots/{id}/claims {"slots": ["s1","s2"], "name": "...", "address": "..."}
+// Claims equal shares of a carcass ("s1", "s2", ...) for the signed-in buyer.
+// Minimum one share. When the last share is claimed the lot becomes "full"
+// and is butchered next morning.
 func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	u := userFrom(r)
@@ -64,7 +65,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(in.Slots) == 0 {
-		writeErr(w, 400, "Выберите хотя бы один жілік")
+		writeErr(w, 400, "Выберите хотя бы одну долю")
 		return
 	}
 
@@ -114,12 +115,6 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 
-	hasJilik := false
-	for sl, b := range taken {
-		if b == u.ID && index[sl].Jilik {
-			hasJilik = true
-		}
-	}
 	seen := map[string]bool{}
 	var busy []string
 	for _, sl := range in.Slots {
@@ -130,20 +125,15 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		}
 		seen[sl] = true
 		if _, t := taken[sl]; t {
-			busy = append(busy, sideName(x))
+			busy = append(busy, x.NameRU)
 		}
-		hasJilik = hasJilik || x.Jilik
 	}
 	if len(busy) > 0 {
-		writeErr(w, 409, "Уже заняли: "+strings.Join(busy, ", ")+". Выберите другие части")
+		writeErr(w, 409, "Уже заняли: "+strings.Join(busy, ", ")+". Выберите другие доли")
 		return
 	}
 	if whole && len(in.Slots) != len(index) {
 		writeErr(w, 400, "Это соғым: животное продаётся только целиком")
-		return
-	}
-	if !hasJilik {
-		writeErr(w, 400, "Нужно взять хотя бы один жілік, дополнительные части только вместе с ним")
 		return
 	}
 
@@ -183,16 +173,6 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 201, orders[0])
-}
-
-func sideName(x Slot) string {
-	switch x.Side {
-	case "L":
-		return x.Name + " (сол)"
-	case "R":
-		return x.Name + " (оң)"
-	}
-	return x.Name
 }
 
 func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
@@ -256,7 +236,7 @@ func (s *Server) queryOrders(ctx context.Context, where string, args ...any) ([]
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err = s.db.Query(ctx, `SELECT order_id, slot, kg, price FROM claims WHERE order_id = ANY($1) ORDER BY order_id, slot`, ids)
+	rows, err = s.db.Query(ctx, `SELECT order_id, slot, kg, price FROM claims WHERE order_id = ANY($1) ORDER BY order_id, length(slot), slot`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +249,7 @@ func (s *Server) queryOrders(ctx context.Context, where string, args ...any) ([]
 		}
 		o := byID[oid]
 		x := indexes[oid][it.Slot]
-		it.Name, it.Side, it.Jilik = x.Name, x.Side, x.Jilik
+		it.Name, it.NameRU, it.Pieces, it.Mix = x.Name, x.NameRU, x.Pieces, x.Mix
 		o.Items = append(o.Items, it)
 		o.TotalKG = math.Round((o.TotalKG+it.KG)*10) / 10
 		o.TotalPrice += it.Price

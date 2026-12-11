@@ -23,12 +23,7 @@
     const m = o.name.match(/^(.*) \((.*)\)$/);
     return m ? (I18N.lang === 'kz' ? m[1] : m[2]) : o.name;
   }
-  function partName(s, withSide) {
-    const ru = s.name_ru ? s.name_ru[0].toUpperCase() + s.name_ru.slice(1) : '';
-    let n = I18N.lang === 'kz' || !ru ? s.name : `${s.name} · ${ru.toLowerCase()}`;
-    if (withSide && s.side) n += ` (${t(s.side === 'L' ? 'side_l' : 'side_r')})`;
-    return n;
-  }
+
   const lotTitle = l => t('lot_title', { sp: I18N.species(l.species), kg: kg1(l.carcass_kg) });
   const statusName = s => t('st_' + s);
   function track(status) {
@@ -62,7 +57,7 @@
         <div class="mute small">${sexText(l.species, l.sex)}, ${ageText(l.age_years)}</div>
         <div class="price">${fmt(l.price_per_kg)} ${t('per_kg')}</div>
         <div class="prog"><i style="width:${pct}%"></i></div>
-        <div class="small mute">${l.status === 'open' ? `${t('taken')} ${l.slots_taken} ${t('parts_of')} ${l.slots_total}` : l.butcher_date ? `${t('butcher')}: ${I18N.date(l.butcher_date)}` : ''}</div>
+        <div class="small mute">${l.status === 'open' ? t('eq_taken', { a: l.slots_taken, n: l.slots_total }) : l.butcher_date ? `${t('butcher')}: ${I18N.date(l.butcher_date)}` : ''}</div>
       </div></a>`;
   }
 
@@ -93,7 +88,6 @@
 
   pages[''] = async function home() {
     const lots = await API.lots('open');
-    const demoLot = { species: 'horse', side: 'L' };
     view.innerHTML = `
       <section class="hero">
         <div>
@@ -112,11 +106,9 @@
       <div class="cols3">
         ${[['who_buyer', '#/catalog'], ['who_farmer', '#/farmers'], ['who_inv', '#/investors']].map(([k, h]) => `<div class="box"><h3>${t(k)}</h3><p class="mute">${t(k + '_p')}</p><a href="${h}">${t('more')} →</a></div>`).join('')}
       </div>`;
-    // картинка-пример: схема с частью «чужих» и «ваших» частей
-    const parts = CAT.species.find(s => s.key === demoLot.species).parts;
-    const slots = []; parts.forEach(p => (p.paired ? ['L', 'R'] : ['']).forEach(sd => slots.push({ id: p.key + sd, part: p.key, side: sd, name: p.name, kg: Math.round(p.share_pct * 2.1 * 10) / 10 })));
-    const st = s => ['rib', 'jal', 'jamb'].includes(s.part) ? 'sel' : ['neck', 'ortan', 'jaur'].includes(s.part) ? 'took' : 'free';
-    $('#heroFig').innerHTML = Carcass.svg({ slots, side: 'L', state: st, showKg: false });
+    // картинка-пример: подсвечена одна доля, куски из разных частей туши
+    const demo = new Set(['ortan_L', 'jaya', 'rib_L', 'neck']), took = new Set(['jaur_L', 'jamb_L', 'brisket', 'tokp_L']);
+    $('#heroFig').innerHTML = Carcass.svg({ parts: partsOfSpecies('horse'), side: 'L', state: p => demo.has(p) ? 'sel' : took.has(p) ? 'took' : 'free', hl: demo });
   };
 
   pages.catalog = async function catalog(q) {
@@ -133,14 +125,42 @@
     });
   };
 
-  // ----- страница туши со схемой -----
-  const lotState = { id: 0, sel: new Set(), side: 'L' };
+  // ----- страница туши: равные доли -----
+  // Туша поделена на равные доли (s1, s2, ...). Схема показывает, из каких частей
+  // собраны куски выбранной доли. Состав доли (ShareMix) приходит из /api/catalog.
+  const lotState = { id: 0, sel: new Set(), side: 'L', hover: null };
+  const partsOfSpecies = sp => (CAT.species.find(s => s.key === sp) || { parts: [] }).parts;
+  function pieceName(species, id) {
+    const m = id.match(/^(.*)_([LR])$/), key = m ? m[1] : id;
+    const p = partsOfSpecies(species).find(x => x.key === key);
+    return (p ? p.name : key) + (m ? ` (${t(m[2] === 'L' ? 'side_l' : 'side_r')})` : '');
+  }
+  function mixName(key) {
+    const g = (CAT.share_mix || []).find(x => x.key === key);
+    if (!g) return key;
+    return I18N.lang === 'kz' ? g.name : g.name_ru[0].toUpperCase() + g.name_ru.slice(1);
+  }
+  const shareName = s => I18N.lang === 'kz' ? s.name : s.name_ru;
+  // полоса и подписи состава: mix = [{key, kg}]
+  function mixView(mix) {
+    const total = mix.reduce((a, m) => a + m.kg, 0) || 1;
+    return `<div class="mixbar">${mix.map(m => `<i class="${m.key}" style="flex:${m.kg}"></i>`).join('')}</div>
+      <div class="mixlg">${mix.map(m => `<span><i class="${m.key}" style="background:${m.key === 'meat' ? 'var(--mine)' : m.key === 'rib' ? '#d9822b' : '#c9b79c'}"></i>${esc(mixName(m.key))} ${kg1(m.kg)} ${t('kg')} · ${Math.round(m.kg / total * 100)}%</span>`).join('')}</div>`;
+  }
+  function sumMix(shares) {
+    const m = {};
+    shares.forEach(s => s.mix.forEach(x => m[x.key] = (m[x.key] || 0) + x.kg));
+    return (CAT.share_mix || []).map(g => ({ key: g.key, kg: Math.round((m[g.key] || 0) * 10) / 10 }));
+  }
+
   pages.lot = async function lotPage(q, id) {
     if (lotState.id !== +id) { lotState.id = +id; lotState.sel = new Set(); lotState.side = 'L'; }
+    lotState.hover = null;
     try { const saved = JSON.parse(sessionStorage.getItem('ett-sel') || 'null'); if (saved && saved.id === +id) lotState.sel = new Set(saved.sel); sessionStorage.removeItem('ett-sel'); } catch (e) {}
     const l = await API.lot(id);
     if ((q.get('all') === '1' || l.whole_only) && l.status === 'open') l.slots.filter(s => !s.taken).forEach(s => lotState.sel.add(s.id));
     const open = l.status === 'open';
+    const one = l.slots[0];
     view.innerHTML = `
       <h1>${esc(lotTitle(l))}</h1>
       <div class="meta">
@@ -154,6 +174,7 @@
       ${open ? (l.whole_only ? `<div class="hint"><b>${t('sogym')}.</b> ${t('sogym_note')}</div>` : '') : `<div class="hint">${t('lot_closed')}</div>${track(l.status)}`}
       <div class="lot">
         <div>
+          <div class="hint" style="margin-top:0">${t('eq_note', { n: l.slots.length, kg: kg1(one ? one.kg : 0), sum: fmt(one ? one.price : 0) })}</div>
           <div class="sides" id="sides"></div>
           <div class="fig ${open ? '' : 'ro'}" id="fig"></div>
           <div class="legend">
@@ -161,7 +182,9 @@
             <span><i style="background:var(--own)"></i>${t('lg_own')}</span><span><i style="background:var(--took)"></i>${t('lg_took')}</span>
           </div>
           <p class="small mute">${t('head_note')}</p>
-          ${open ? '<div class="presets" id="presets"></div>' : ''}
+          <h3 style="margin-top:20px">${t('eq_mix_t')}</h3>
+          ${one ? mixView(one.mix) : ''}
+          <div class="shares" id="shares"></div>
           ${l.photo_url ? `<p><img src="${esc(API.photo(l.photo_url))}" alt="" style="max-width:100%;border-radius:14px"></p>` : ''}
         </div>
         <aside class="panel" id="panel"></aside>
@@ -175,63 +198,74 @@
   function drawLot(l) {
     const S = lotState, open = l.status === 'open';
     const state = s => s.mine ? 'own' : s.taken ? 'took' : S.sel.has(s.id) ? 'sel' : 'free';
+    const sharesWith = piece => l.slots.filter(s => s.pieces.includes(piece));
+    const pieceState = piece => {
+      const st = sharesWith(piece).map(state);
+      if (!st.length) return 'none';
+      return ['sel', 'own', 'free', 'took'].find(x => st.includes(x));
+    };
+    const showSideOf = s => { // показать сторону, где лежит жілік доли
+      const p = s.pieces.find(x => /_[LR]$/.test(x));
+      if (p && !p.endsWith('_' + S.side)) S.side = p.slice(-1);
+    };
     const toggle = id => {
       const s = l.slots.find(x => x.id === id);
       if (!open || !s || s.taken || l.whole_only) return;
-      S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id);
+      if (S.sel.has(id)) S.sel.delete(id); else { S.sel.add(id); showSideOf(s); }
       drawLot(l);
     };
-    const count = side => l.slots.filter(s => s.side === side && S.sel.has(s.id)).length;
+    const clickPiece = piece => {
+      if (!open || l.whole_only) return;
+      const list = sharesWith(piece);
+      const chosen = list.filter(s => S.sel.has(s.id));
+      if (chosen.length) chosen.forEach(s => S.sel.delete(s.id));
+      else { const f = list.find(s => !s.taken); if (f) S.sel.add(f.id); }
+      drawLot(l);
+    };
+    const count = side => new Set(l.slots.filter(s => S.sel.has(s.id) && s.pieces.some(p => p.endsWith('_' + side))).map(s => s.id)).size;
     $('#sides').innerHTML = ['L', 'R'].map(sd => `<button data-s="${sd}" aria-pressed="${S.side === sd}">${t('side_' + sd)}${count(sd) ? `<em>${count(sd)}</em>` : ''}</button>`).join('');
     $('#sides').querySelectorAll('button').forEach(b => b.onclick = () => { S.side = b.dataset.s; drawLot(l); });
-    const fig = $('#fig');
-    fig.innerHTML = Carcass.svg({ slots: l.slots, side: S.side, state, interactive: open, showKg: true });
-    fig.querySelectorAll('[data-slot]').forEach(el => {
-      el.onclick = () => toggle(el.dataset.slot);
-      el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(el.dataset.slot); } };
-    });
 
-    // готовые наборы: берём свободную сторону, предпочитая ту, что на экране
-    if (open && l.whole_only) $('#presets').innerHTML = '';
-    else if (open) {
-      const pick = keys => {
-        const out = [];
-        for (const k of keys) {
-          const c = l.slots.filter(s => s.part === k && !s.taken).sort((a, b) => (a.side === S.side ? -1 : 0) - (b.side === S.side ? -1 : 0));
-          if (c[0]) out.push(c[0].id);
-        }
-        return out;
-      };
-      const free = l.slots.filter(s => !s.taken);
-      const sideFree = sd => free.filter(s => s.side === sd).map(s => s.id);
-      const presets = [
-        ['pr_qazy', pick(['rib', 'jal', 'jamb'])], ['pr_tabaq', pick(['jamb', 'ortan', 'asyq', 'jaya', 'tail'])], ['pr_small', pick(['asyq']).length ? pick(['asyq']) : pick(['kari'])],
-        ['pr_side', sideFree(S.side).length >= sideFree(S.side === 'L' ? 'R' : 'L').length ? sideFree(S.side) : sideFree(S.side === 'L' ? 'R' : 'L')], ['pr_all', free.map(s => s.id)],
-      ].filter(([, ids]) => ids.length && ids.some(id => l.slots.find(s => s.id === id).is_jilik));
-      const kgOf = ids => ids.reduce((a, id) => a + l.slots.find(s => s.id === id).kg, 0);
-      $('#presets').innerHTML = presets.map(([k, ids], i) => `<button class="chip" data-i="${i}">${t(k)} · ${kg1(kgOf(ids))} ${t('kg')}</button>`).join('');
-      $('#presets').querySelectorAll('.chip').forEach(b => b.onclick = () => { S.sel = new Set(presets[b.dataset.i][1]); drawLot(l); });
-    }
+    const drawFig = () => {
+      const hs = S.hover && l.slots.find(s => s.id === S.hover);
+      const fig = $('#fig');
+      fig.innerHTML = Carcass.svg({ parts: partsOfSpecies(l.species), side: S.side, state: pieceState, hl: hs ? new Set(hs.pieces) : null, interactive: open && !l.whole_only });
+      fig.querySelectorAll('[data-piece]').forEach(el => {
+        el.onclick = () => clickPiece(el.dataset.piece);
+        el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clickPiece(el.dataset.piece); } };
+      });
+    };
+    drawFig();
+
+    // сетка долей: наведение подсвечивает куски доли на схеме
+    $('#shares').innerHTML = l.slots.map(s => {
+      const c = state(s);
+      return `<button class="share ${c}" data-id="${s.id}" ${c === 'took' || c === 'own' || !open || l.whole_only ? 'aria-disabled="true"' : ''}><b>№${s.id.slice(1)}</b>${kg1(s.kg)} ${t('kg')}${c === 'own' ? ` · ${t('yours')}` : c === 'took' ? ` · ${t('took')}` : ''}</button>`;
+    }).join('');
+    $('#shares').querySelectorAll('.share').forEach(b => {
+      b.onclick = () => toggle(b.dataset.id);
+      b.onmouseenter = b.onfocus = () => { S.hover = b.dataset.id; drawFig(); };
+      b.onmouseleave = b.onblur = () => { S.hover = null; drawFig(); };
+    });
 
     // панель доли
     const sel = l.slots.filter(s => S.sel.has(s.id));
     const own = l.slots.filter(s => s.mine);
     const total = l.slots.reduce((a, s) => a + s.kg, 0);
     const kg = sel.reduce((a, s) => a + s.kg, 0), sum = sel.reduce((a, s) => a + s.price, 0);
-    const took = l.slots.filter(s => s.taken).reduce((a, s) => a + s.kg, 0);
-    const hasJilik = sel.some(s => s.is_jilik) || own.some(s => s.is_jilik);
-    const pctTaken = Math.round((took + kg) / total * 100);
+    const took = l.slots.filter(s => s.taken).length;
+    const pctTaken = Math.round((took + sel.length) / l.slots.length * 100);
     $('#panel').innerHTML = `
       <h3>${t('share_t')}</h3>
-      <div class="bar">${l.slots.map(s => `<div class="${state(s)}" style="flex:${s.kg}" title="${esc(partName(s, true))}, ${s.kg} ${t('kg')}"></div>`).join('')}</div>
-      <div class="barcap"><span>${pctTaken}% ${t('of_carcass')}</span><span>${t('free')}: ${kg1(total - took - kg)} ${t('kg')}</span></div>
+      <div class="bar">${l.slots.map(s => `<div class="${state(s)}" style="flex:1" title="${esc(shareName(s))}, ${s.kg} ${t('kg')}"></div>`).join('')}</div>
+      <div class="barcap"><span>${pctTaken}% ${t('of_carcass')}</span><span>${t('eq_free', { n: l.slots.length - took - sel.length })}</span></div>
       ${open ? `
-        <ul class="sel-list">${sel.map(s => `<li>${esc(partName(s, true))}<span class="num">${kg1(s.kg)} ${t('kg')}</span>${l.whole_only ? '' : `<button class="x" data-id="${s.id}" aria-label="${t('rm')}">×</button>`}</li>`).join('')}</ul>
-        ${sel.length ? '' : `<p class="empty mute small">${t('none_sel')}</p>`}
-        <div class="tot"><div>${t('weight')}<b>${kg1(kg)} ${t('kg')}</b>${Math.round(kg / total * 100)}% ${t('of_carcass')}</div><div>${t('sum')}<b>${fmt(sum)} ₸</b>${fmt(l.price_per_kg)} ${t('per_kg')}</div></div>
-        <div class="err">${sel.length && !hasJilik ? t('need_jilik') : ''}</div>
-        <button class="btn go" id="book" ${sel.length && hasJilik ? '' : 'disabled'}>${l.whole_only ? t('buy_whole') : API.user ? t('book') : t('login_book')}</button>`
-      : own.length ? `<p>${t('yours')}: ${own.map(s => esc(partName(s, true))).join(', ')}</p><a class="btn" href="#/orders">${t('to_orders')}</a>` : ''}`;
+        <ul class="sel-list">${sel.map(s => `<li>${esc(shareName(s))}<span class="num">${kg1(s.kg)} ${t('kg')}</span>${l.whole_only ? '' : `<button class="x" data-id="${s.id}" aria-label="${t('rm')}">×</button>`}</li>`).join('')}</ul>
+        ${sel.length ? `<div class="empty">${mixView(sumMix(sel))}</div>` : `<p class="empty mute small">${t('eq_none')}</p>`}
+        <div class="tot"><div>${t('weight')}<b>${kg1(kg)} ${t('kg')}</b>${sel.length} × ${kg1(one(l).kg)} ${t('kg')}</div><div>${t('sum')}<b>${fmt(sum)} ₸</b>${fmt(l.price_per_kg)} ${t('per_kg')}</div></div>
+        <div class="err"></div>
+        <button class="btn go" id="book" ${sel.length ? '' : 'disabled'}>${l.whole_only ? t('buy_whole') : API.user ? t('book') : t('login_book')}</button>`
+      : own.length ? `<p>${t('yours')}: ${own.map(s => esc(shareName(s))).join(', ')}</p><a class="btn" href="#/orders">${t('to_orders')}</a>` : ''}`;
     $('#panel').querySelectorAll('.x').forEach(b => b.onclick = () => toggle(b.dataset.id));
     const book = $('#book');
     if (book) book.onclick = () => {
@@ -239,21 +273,29 @@
       checkout(l, sel, kg, sum);
     };
 
-    // таблица частей
-    $('#tbl').innerHTML = `<thead><tr><th>${t('c_part')}</th><th>${t('c_side')}</th><th class="n">${t('c_kg')}</th><th class="n">${t('c_price')}</th><th>${t('c_state')}</th></tr></thead><tbody>` +
+    // таблица долей
+    $('#tbl').innerHTML = `<thead><tr><th>${t('c_share')}</th><th>${t('c_from')}</th><th class="n">${t('c_kg')}</th><th class="n">${t('c_price')}</th><th>${t('c_state')}</th></tr></thead><tbody>` +
       l.slots.map(s => {
         const c = state(s);
-        return `<tr class="${c === 'sel' ? 'rowsel' : ''}"><td><b>${esc(s.name)}</b>${I18N.lang === 'ru' ? ` · ${esc(s.name_ru)}` : ''}${s.is_jilik ? ` <span class="pill j">${t('jilik')}</span>` : ''}<div class="desc">${t('d_' + s.part)}</div></td>
-          <td>${s.side ? t(s.side === 'L' ? 'side_l' : 'side_r') : '—'}</td><td class="n">${kg1(s.kg)} ${t('kg')}</td><td class="n">${fmt(s.price)} ₸</td>
+        return `<tr class="${c === 'sel' ? 'rowsel' : ''}"><td><b>${esc(shareName(s))}</b></td>
+          <td>${s.pieces.map(p => esc(pieceName(l.species, p))).join(', ')}<div class="desc">${s.mix.map(m => `${esc(mixName(m.key))} ${kg1(m.kg)}`).join(' · ')} ${t('kg')}</div></td>
+          <td class="n">${kg1(s.kg)} ${t('kg')}</td><td class="n">${fmt(s.price)} ₸</td>
           <td>${c === 'took' ? t('took') : c === 'own' ? `<b>${t('yours')}</b>` : open && !l.whole_only ? `<button class="tb ${c === 'sel' ? 'on' : ''}" data-id="${s.id}">${c === 'sel' ? t('rm') : t('add')}</button>` : ''}</td></tr>`;
       }).join('') + '</tbody>';
     $('#tbl').querySelectorAll('.tb').forEach(b => b.onclick = () => toggle(b.dataset.id));
+  }
+  const one = l => l.slots[0] || { kg: 0, price: 0 };
+
+  // одна доля в заказе: вес, состав и из каких частей туши
+  function itemView(species, i) {
+    return `<div class="pills"><span class="pill j"><b>${esc(I18N.lang === 'kz' ? i.name : i.name_ru)}</b> · ${kg1(i.kg)} ${t('kg')}</span>${(i.mix || []).map(m => `<span class="pill">${esc(mixName(m.key))} ${kg1(m.kg)}</span>`).join('')}</div>
+      <div class="small mute">${(i.pieces || []).map(p => esc(pieceName(species, p))).join(', ')}</div>`;
   }
 
   function checkout(l, sel, kg, sum) {
     const u = API.user, d = $('#dlg');
     d.innerHTML = `<form method="dialog" id="ck"><h3>${t('ck_t')}</h3>
-      <p class="mute small">${esc(lotTitle(l))} · ${sel.map(s => esc(partName(s, true))).join(', ')}</p>
+      <p class="mute small">${esc(lotTitle(l))} · ${sel.map(s => esc(shareName(s))).join(', ')}</p>
       <div class="tot"><div>${t('weight')}<b>${kg1(kg)} ${t('kg')}</b></div><div>${t('sum')}<b>${fmt(sum)} ₸</b></div></div>
       <label class="f">${t('ck_name')}<input name="name" required maxlength="60" value="${esc(u.name)}" autocomplete="name"></label>
       <label class="f">${t('ck_addr')}<input name="address" required maxlength="200" value="${esc(u.address)}" autocomplete="street-address"></label>
@@ -328,7 +370,7 @@
           <div class="hd"><h3><a href="#/lot/${l.id}">${esc(lotTitle(l))}</a></h3><span class="price num">${fmt(l.total_price)} ₸</span></div>
           <div class="mute small">${esc(l.place)} · ${fmt(l.price_per_kg)} ${t('per_kg')}${l.butcher_date ? ` · ${t('butcher')}: ${I18N.date(l.butcher_date)}` : ''}</div>
           <div class="prog" style="margin-top:10px"><i style="width:${pct}%"></i></div>
-          <div class="small mute">${t('taken')} ${l.slots_taken} ${t('parts_of')} ${l.slots_total} · ${pct}%</div>
+          <div class="small mute">${t('eq_taken', { a: l.slots_taken, n: l.slots_total })} · ${pct}%</div>
           ${track(l.status)}
           <div class="btns"><button class="btn sm" data-a="pk">${t('cb_buyers')}</button>
             ${l.status === 'full' ? `<button class="btn sm go" data-a="packed">${t('cb_packed')}</button>` : ''}
@@ -342,7 +384,7 @@
       try {
         if (b.dataset.a === 'pk') {
           const pk = await API.packages(id);
-          box.querySelector('.pk').innerHTML = pk.length ? pk.map(o => `<div class="box" style="margin-top:10px"><b>${t('cb_pkg')}: ${esc(o.buyer_name)}</b> · <span class="num">${kg1(o.total_kg)} ${t('kg')}</span><div class="pills">${o.items.map(i => `<span class="pill ${i.is_jilik ? 'j' : ''}">${esc(i.name)}${i.side ? ' (' + t(i.side === 'L' ? 'side_l' : 'side_r') + ')' : ''} · ${kg1(i.kg)}</span>`).join('')}</div></div>`).join('') : `<p class="mute">${t('cb_nobuyers')}</p>`;
+          box.querySelector('.pk').innerHTML = pk.length ? pk.map(o => `<div class="box" style="margin-top:10px"><b>${t('cb_pkg')}: ${esc(o.buyer_name)}</b> · <span class="num">${kg1(o.total_kg)} ${t('kg')}</span>${o.items.map(i => itemView(o.species, i)).join('')}</div>`).join('') : `<p class="mute">${t('cb_nobuyers')}</p>`;
         } else if (b.dataset.a === 'packed') { await API.setStatus(id, 'packed'); go(); }
         else if (b.dataset.a === 'del') { if (confirm(t('cb_remove_q'))) { await API.deleteLot(id); go(); } }
       } catch (e) { toast(errText(e)); }
@@ -372,7 +414,7 @@
     const prev = () => {
       const sp = CAT.species.find(s => s.key === f.species.value), kg = +f.carcass_kg.value || 0, p = +f.price_per_kg.value || 0;
       let n = 0, sum = 0;
-      sp.parts.forEach(x => { const k = Math.round(x.share_pct / 100 * kg * 10) / 10; const c = x.paired ? 2 : 1; n += c; sum += c * Math.round(k * p); });
+      n = sp.shares; sum = n * Math.round(Math.round(kg / n * 10) / 10 * p);
       $('#lotprev').textContent = t('add_preview', { n, sum: fmt(sum) });
     };
     f.species.onchange = () => { sexes(); prev(); };
@@ -393,7 +435,7 @@
     view.innerHTML = `<h1>${t('or_t')}</h1><div class="list">${list.map(o => `
       <div class="item"><div class="hd"><h3><a href="#/lot/${o.lot_id}">${t('or_lot')}: ${esc(I18N.speciesName(o.species))}</a> · ${esc(o.farmer_name)}</h3><span class="price num">${fmt(o.total_price)} ₸</span></div>
         <div class="mute small">${esc(o.place)}${o.butcher_date ? ` · ${t('butcher')}: ${I18N.date(o.butcher_date)}` : ''} · ${t('or_delivery')}: ${t('ds_' + o.delivery_status)}</div>
-        <div class="pills">${o.items.map(i => `<span class="pill ${i.is_jilik ? 'j' : ''}">${esc(i.name)}${i.side ? ' (' + t(i.side === 'L' ? 'side_l' : 'side_r') + ')' : ''} · ${kg1(i.kg)} ${t('kg')}</span>`).join('')}</div>
+        ${o.items.map(i => itemView(o.species, i)).join('')}
         <div><b>${t('or_total')}: ${kg1(o.total_kg)} ${t('kg')}</b></div>
         ${track(o.lot_status)}
         ${o.lot_status === 'open' ? `<button class="btn sm" data-id="${o.id}">${t('or_cancel')}</button>` : ''}

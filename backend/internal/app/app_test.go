@@ -129,7 +129,7 @@ func TestFullFlow(t *testing.T) {
 		"place": "Аршалынский р-н", "farmer_name": "Ерлан",
 	}, png1)
 	id := int(lot["id"].(float64))
-	if lot["slots_total"].(float64) != 18 || lot["photo_url"] == "" {
+	if lot["slots_total"].(float64) != 4 || lot["photo_url"] == "" {
 		t.Fatalf("bad lot: %v", lot)
 	}
 	path := fmt.Sprintf("/api/lots/%d", id)
@@ -140,17 +140,19 @@ func TestFullFlow(t *testing.T) {
 		t.Fatalf("photo: %d", res.StatusCode)
 	}
 
-	// Extras alone are refused.
+	// Old per-cut slots and empty orders are refused.
 	alma.do("POST", path+"/claims", map[string]any{"slots": []string{"neck"}, "name": "Алма", "address": "Астана, Кенесары 1"}, 400)
-	// Алма takes both жамбас and the neck.
-	o := alma.do("POST", path+"/claims", map[string]any{"slots": []string{"jamb_L", "jamb_R", "neck"}, "name": "Алма", "address": "Астана, Кенесары 1"}, 201)
-	if len(o["items"].([]any)) != 3 {
+	alma.do("POST", path+"/claims", map[string]any{"slots": []string{}, "name": "Алма", "address": "Астана, Кенесары 1"}, 400)
+	// Алма takes two equal shares; each has the same weight and a mixed set of pieces.
+	o := alma.do("POST", path+"/claims", map[string]any{"slots": []string{"s1", "s2"}, "name": "Алма", "address": "Астана, Кенесары 1"}, 201)
+	items := o["items"].([]any)
+	if len(items) != 2 || items[0].(map[string]any)["kg"] != 5.5 || len(items[0].(map[string]any)["pieces"].([]any)) < 3 {
 		t.Fatalf("order: %v", o)
 	}
-	// Now an extra is fine for Алма, address remembered from profile.
-	alma.do("POST", path+"/claims", map[string]any{"slots": []string{"tail"}}, 201)
+	// Another share for Алма, address remembered from profile.
+	alma.do("POST", path+"/claims", map[string]any{"slots": []string{"s3"}}, 201)
 	// Conflict for Болат.
-	bolat.do("POST", path+"/claims", map[string]any{"slots": []string{"jamb_L", "ortan_L"}, "name": "Болат", "address": "Астана, Абая 5"}, 409)
+	bolat.do("POST", path+"/claims", map[string]any{"slots": []string{"s1", "s4"}, "name": "Болат", "address": "Астана, Абая 5"}, 409)
 
 	got := bolat.do("GET", path, nil, 200)
 	mine := 0
@@ -159,7 +161,7 @@ func TestFullFlow(t *testing.T) {
 			mine++
 		}
 	}
-	if got["slots_taken"].(float64) != 4 || mine != 0 {
+	if got["slots_taken"].(float64) != 3 || mine != 0 {
 		t.Fatalf("taken=%v mine=%d", got["slots_taken"], mine)
 	}
 
@@ -243,11 +245,11 @@ func TestCancelAndDelete(t *testing.T) {
 	farmer := login(t, srv.URL, "87011112233")
 	buyer := login(t, srv.URL, "87022223344")
 	lot := farmer.createLot(map[string]string{"species": "horse", "sex": "c", "age_years": "4", "carcass_kg": "180", "price_per_kg": "3800", "place": "Ақмола", "farmer_name": "Ерлан"}, nil)
-	if lot["slots_total"].(float64) != 19 {
+	if lot["slots_total"].(float64) != 12 {
 		t.Fatalf("horse slots: %v", lot["slots_total"])
 	}
 	path := fmt.Sprintf("/api/lots/%d", int(lot["id"].(float64)))
-	o := buyer.do("POST", path+"/claims", map[string]any{"slots": []string{"ortan_R"}, "name": "Алма", "address": "Астана"}, 201)
+	o := buyer.do("POST", path+"/claims", map[string]any{"slots": []string{"s1"}, "name": "Алма", "address": "Астана"}, 201)
 	farmer.do("DELETE", path, nil, 409)
 	buyer.do("DELETE", fmt.Sprintf("/api/orders/%d", int(o["id"].(float64))), nil, 204)
 	buyer.do("DELETE", path, nil, 409)
@@ -264,7 +266,7 @@ func TestWholeOnly(t *testing.T) {
 		t.Fatalf("whole_only not saved: %v", lot)
 	}
 	path := fmt.Sprintf("/api/lots/%d", int(lot["id"].(float64)))
-	buyer.do("POST", path+"/claims", map[string]any{"slots": []string{"ortan_R"}, "name": "Алма", "address": "Астана"}, 400)
+	buyer.do("POST", path+"/claims", map[string]any{"slots": []string{"s1"}, "name": "Алма", "address": "Астана"}, 400)
 	var all []string
 	for _, s := range buyer.do("GET", path, nil, 200)["slots"].([]any) {
 		all = append(all, s.(map[string]any)["id"].(string))
@@ -300,6 +302,45 @@ func TestSharesSumTo100(t *testing.T) {
 		}
 		if sum != 100 {
 			t.Errorf("%s: shares sum to %v", sp.Key, sum)
+		}
+	}
+}
+
+func TestEqualShares(t *testing.T) {
+	sum := 0.0
+	for _, g := range ShareMix {
+		sum += g.Pct
+	}
+	if sum != 100 {
+		t.Fatalf("share mix sums to %v", sum)
+	}
+	for _, sp := range speciesList {
+		slots := Slots(sp.Key, 240, 3000)
+		if len(slots) != ShareCount[sp.Key] {
+			t.Fatalf("%s: %d shares", sp.Key, len(slots))
+		}
+		valid := map[string]bool{}
+		for _, g := range ShareMix {
+			for _, p := range groupPieces(sp.Key, g) {
+				valid[p] = true
+			}
+		}
+		covered := map[string]bool{}
+		for _, s := range slots {
+			for _, p := range s.Pieces {
+				covered[p] = true
+			}
+			if s.KG != slots[0].KG || s.Price != slots[0].Price || len(s.Pieces) < len(ShareMix) {
+				t.Fatalf("%s: shares differ: %+v vs %+v", sp.Key, s, slots[0])
+			}
+			for _, p := range s.Pieces {
+				if !valid[p] {
+					t.Fatalf("%s: unknown piece %s", sp.Key, p)
+				}
+			}
+		}
+		if len(covered) != len(valid) {
+			t.Fatalf("%s: %d of %d carcass pieces are in some share", sp.Key, len(covered), len(valid))
 		}
 	}
 }

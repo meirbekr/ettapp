@@ -42,24 +42,24 @@ type demoLot struct {
 
 var demoLots = []demoLot{
 	{0, "horse", "c", 3, 210, 4200, "Аршалы ауданы (50 км)", false, false, map[int][]string{
-		0: {"ortan_L", "jaya"},
-		1: {"jaur_L", "jaur_R", "neck"},
-		2: {"rib_L", "jamb_L"},
+		0: {"s1", "s2"},
+		1: {"s3"},
+		2: {"s4", "s5"},
 	}},
 	{1, "horse", "f", 4, 180, 4300, "Шортанды ауданы (70 км)", false, false, map[int][]string{
-		3: {"asyq_L", "brisket"},
+		3: {"s1"},
 	}},
 	{2, "cow", "m", 2, 240, 3400, "Қосшы (20 км)", false, false, map[int][]string{
-		4: {"ortan_R", "spine", "rib_R"},
+		4: {"s1", "s2", "s3"},
 	}},
 	{1, "sheep", "m", 1.5, 22, 3600, "Шортанды ауданы (70 км)", false, false, nil},
 	{0, "horse", "f", 6, 250, 3900, "Аршалы ауданы (50 км)", false, true, nil},
 	{3, "horse", "c", 5, 230, 4100, "Целиноград ауданы (35 км)", true, false, map[int][]string{
-		0: {"jamb_L", "jamb_R", "jaya", "jal"},
-		1: {"ortan_L", "ortan_R", "rib_L"},
-		2: {"jaur_L", "jaur_R", "tokp_L", "tokp_R", "neck"},
-		3: {"asyq_L", "asyq_R", "kari_L", "kari_R"},
-		4: {"rib_R", "spine", "brisket"},
+		0: {"s1", "s2", "s3"},
+		1: {"s4", "s5"},
+		2: {"s6", "s7", "s8"},
+		3: {"s9", "s10"},
+		4: {"s11", "s12"},
 	}},
 }
 

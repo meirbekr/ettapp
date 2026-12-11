@@ -3,7 +3,7 @@
 // Правила те же: минимум один жілік, одну часть нельзя продать дважды,
 // когда занята последняя часть, туша становится "full".
 window.Mock = (function () {
-  const KEY = 'ett-demo-v2';
+  const KEY = 'ett-demo-v3';
   const CAT = window.ETT_DEMO_CATALOG;
   const ADMIN = '+77000000001';
 
@@ -11,14 +11,30 @@ window.Mock = (function () {
     const sp = CAT.species.find(s => s.key === species);
     return sp ? sp.parts : [];
   }
-  function slots(species, kg, ppk) {
+  // Равные доли, как Slots() в backend/internal/app/catalog.go
+  const r1 = x => Math.round(x * 10) / 10;
+  function groupPieces(species, g) {
+    const by = {}; partsOf(species).forEach(p => by[p.key] = p);
     const out = [];
-    for (const p of partsOf(species)) {
-      const k = Math.round(p.share_pct / 100 * kg * 10) / 10;
-      const price = Math.round(k * ppk);
-      for (const side of p.paired ? ['L', 'R'] : ['']) {
-        out.push({ id: p.key + (side ? '_' + side : ''), part: p.key, name: p.name, name_ru: p.name_ru, side: side || undefined, is_jilik: p.is_jilik, kg: k, price });
-      }
+    g.parts.forEach(k => { const p = by[k]; if (!p) return; if (p.paired) out.push(k + '_L', k + '_R'); else out.push(k); });
+    return out;
+  }
+  function slots(species, carcass, ppk) {
+    const sp = CAT.species.find(s => s.key === species);
+    const n = sp ? sp.shares : 0;
+    if (!n) return [];
+    const kg = r1(carcass / n), price = Math.round(kg * ppk);
+    const groups = CAT.share_mix.map(g => groupPieces(species, g));
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const pieces = [];
+      groups.forEach(gr => {
+        let got = false;
+        for (let j = i; j < gr.length; j += n) { pieces.push(gr[j]); got = true; }
+        if (!got && gr.length) pieces.push(gr[i % gr.length]);
+      });
+      out.push({ id: 's' + (i + 1), part: 'share', name: 'Үлес №' + (i + 1), name_ru: 'Доля №' + (i + 1), is_jilik: true, kg, price, pieces,
+        mix: CAT.share_mix.map(g => ({ key: g.key, kg: r1(kg * g.pct / 100) })) });
     }
     return out;
   }
@@ -39,14 +55,13 @@ window.Mock = (function () {
       { id: 9, phone: '+77000000105', name: 'Айжан', address: 'Астана, Сарайшық 5, кв. 3' },
     ];
     const lots = [
-      [1, 'horse', 'c', 3, 210, 4200, 'Аршалы ауданы (50 км)', { 5: ['ortan_L', 'jaya'], 6: ['jaur_L', 'jaur_R', 'neck'], 7: ['rib_L', 'jamb_L'] }],
-      [2, 'horse', 'f', 4, 180, 4300, 'Шортанды ауданы (70 км)', { 8: ['asyq_L', 'brisket'] }],
-      [3, 'cow', 'm', 2, 240, 3400, 'Қосшы (20 км)', { 9: ['ortan_R', 'spine', 'rib_R'] }],
+      [1, 'horse', 'c', 3, 210, 4200, 'Аршалы ауданы (50 км)', { 5: ['s1', 's2'], 6: ['s3'], 7: ['s4', 's5'] }],
+      [2, 'horse', 'f', 4, 180, 4300, 'Шортанды ауданы (70 км)', { 8: ['s1'] }],
+      [3, 'cow', 'm', 2, 240, 3400, 'Қосшы (20 км)', { 9: ['s1', 's2', 's3'] }],
       [2, 'sheep', 'm', 1.5, 22, 3600, 'Шортанды ауданы (70 км)', {}],
       [1, 'horse', 'f', 6, 250, 3900, 'Аршалы ауданы (50 км)', {}, false, true],
       [4, 'horse', 'c', 5, 230, 4100, 'Целиноград ауданы (35 км)', {
-        5: ['jamb_L', 'jamb_R', 'jaya', 'jal'], 6: ['ortan_L', 'ortan_R', 'rib_L'], 7: ['jaur_L', 'jaur_R', 'tokp_L', 'tokp_R', 'neck'],
-        8: ['asyq_L', 'asyq_R', 'kari_L', 'kari_R'], 9: ['rib_R', 'spine', 'brisket'] }, true],
+        5: ['s1', 's2', 's3'], 6: ['s4', 's5'], 7: ['s6', 's7', 's8'], 8: ['s9', 's10'], 9: ['s11', 's12'] }, true],
     ];
     const db = { users, sessions: {}, codes: {}, lots: [], orders: [], claims: [], seq: { user: 9, lot: 0, order: 0 } };
     lots.forEach(([farmer, species, sex, age, kg, ppk, place, claims, full, whole], i) => {
@@ -108,11 +123,10 @@ window.Mock = (function () {
     const l = db.lots.find(x => x.id === o.lot_id);
     const f = db.users.find(u => u.id === l.farmer_id);
     const idx = index(l);
-    const items = db.claims.filter(c => c.order_id === o.id).sort((a, b) => a.slot.localeCompare(b.slot)).map(c => ({ slot: c.slot, name: idx[c.slot].name, side: idx[c.slot].side, is_jilik: idx[c.slot].is_jilik, kg: c.kg, price: c.price }));
+    const items = db.claims.filter(c => c.order_id === o.id).sort((a, b) => a.slot.length - b.slot.length || a.slot.localeCompare(b.slot)).map(c => ({ slot: c.slot, name: idx[c.slot].name, name_ru: idx[c.slot].name_ru, kg: c.kg, price: c.price, pieces: idx[c.slot].pieces, mix: idx[c.slot].mix }));
     return { id: o.id, lot_id: l.id, lot_status: l.status, species: l.species, farmer_name: f.name, place: l.place, butcher_date: butcherDate(l.full_at), buyer_name: o.name, phone: o.phone, address: o.address, delivery_status: o.delivery_status, items, total_kg: Math.round(items.reduce((a, i) => a + i.kg, 0) * 10) / 10, total_price: items.reduce((a, i) => a + i.price, 0) };
   }
   function orders(filter) { return db.orders.filter(filter).sort((a, b) => b.lot_id - a.lot_id || a.id - b.id).map(orderOut); }
-  const sideName = s => s.name + (s.side === 'L' ? ' (сол)' : s.side === 'R' ? ' (оң)' : '');
 
   // handle(method, path, body, token) -> data, как ответ настоящего API
   async function handle(method, path, body, token) {
@@ -200,22 +214,19 @@ window.Mock = (function () {
           const name = String(body.name || '').trim().slice(0, 60) || u.name;
           const addr = String(body.address || '').trim().slice(0, 200) || u.address;
           if (!name || !addr) err(400, 'Укажите имя и адрес доставки');
-          if (!body.slots || !body.slots.length) err(400, 'Выберите хотя бы один жілік');
+          if (!body.slots || !body.slots.length) err(400, 'Выберите хотя бы одну долю');
           if (l.status !== 'open') err(409, 'Эта туша уже разобрана');
           const idx = index(l);
           const taken = {};
           db.claims.filter(c => c.lot_id === l.id).forEach(c => taken[c.slot] = db.orders.find(o => o.id === c.order_id).buyer_id);
-          let has = Object.entries(taken).some(([s, b]) => b === u.id && idx[s].is_jilik);
           const seen = {}, busy = [];
           for (const s of body.slots) {
             if (!idx[s] || seen[s]) err(400, 'Неизвестная часть: ' + s);
             seen[s] = 1;
-            if (taken[s]) busy.push(sideName(idx[s]));
-            has = has || idx[s].is_jilik;
+            if (taken[s]) busy.push(idx[s].name_ru);
           }
-          if (busy.length) err(409, 'Уже заняли: ' + busy.join(', ') + '. Выберите другие части');
+          if (busy.length) err(409, 'Уже заняли: ' + busy.join(', ') + '. Выберите другие доли');
           if (l.whole_only && body.slots.length !== Object.keys(idx).length) err(400, 'Это соғым: животное продаётся только целиком');
-          if (!has) err(400, 'Нужно взять хотя бы один жілік, дополнительные части только вместе с ним');
           let o = db.orders.find(x => x.lot_id === l.id && x.buyer_id === u.id);
           if (!o) { o = { id: ++db.seq.order, lot_id: l.id, buyer_id: u.id, phone: u.phone, delivery_status: 'waiting' }; db.orders.push(o); }
           o.name = name; o.address = addr;

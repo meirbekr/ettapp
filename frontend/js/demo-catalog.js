@@ -1,6 +1,45 @@
 // Копия ответа GET /api/catalog (backend/internal/app/catalog.go) для демо-режима без сервера.
-// Если меняете доли в catalog.go, обновите и этот файл.
+// Если меняете доли или состав доли в catalog.go, обновите и этот файл.
 window.ETT_DEMO_CATALOG = {
+ "share_mix": [
+  {
+   "key": "meat",
+   "name": "Жұмсақ ет / жіліктер",
+   "name_ru": "сочная мякоть / жіліктер",
+   "pct": 60,
+   "parts": [
+    "ortan",
+    "jamb",
+    "jaur",
+    "tokp",
+    "asyq",
+    "kari",
+    "jaya",
+    "jal",
+    "tail"
+   ]
+  },
+  {
+   "key": "rib",
+   "name": "Қабырға / төс",
+   "name_ru": "рёбра и грудинка",
+   "pct": 25,
+   "parts": [
+    "rib",
+    "brisket"
+   ]
+  },
+  {
+   "key": "bone",
+   "name": "Сорпалық сүйек",
+   "name_ru": "суповая кость",
+   "pct": 15,
+   "parts": [
+    "neck",
+    "spine"
+   ]
+  }
+ ],
  "species": [
   {
    "key": "horse",
@@ -116,7 +155,8 @@ window.ETT_DEMO_CATALOG = {
      "paired": false,
      "is_jilik": false
     }
-   ]
+   ],
+   "shares": 12
   },
   {
    "key": "cow",
@@ -224,7 +264,8 @@ window.ETT_DEMO_CATALOG = {
      "paired": false,
      "is_jilik": false
     }
-   ]
+   ],
+   "shares": 18
   },
   {
    "key": "sheep",
@@ -332,7 +373,8 @@ window.ETT_DEMO_CATALOG = {
      "paired": false,
      "is_jilik": false
     }
-   ]
+   ],
+   "shares": 4
   }
  ],
  "statuses": [

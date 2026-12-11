@@ -1,7 +1,7 @@
 // Схема туши (вид сбоку) по дизайну прототипа zhylky-carcass.html.
-// Каждая область — часть из catalog.go. Парные части (жіліктер, қабырға)
-// есть на левой и правой стороне: схема показывает одну сторону, правая
-// нарисована зеркально. Непарные (жал, мойын, омыртқа, жая, төс) видны на обеих.
+// Каждая область — часть из catalog.go. Покупатель берёт равную долю, а схема
+// показывает, из каких частей собраны куски его доли. Парные части есть на левой
+// и правой стороне: схема показывает одну сторону, правая нарисована зеркально.
 window.Carcass = (function () {
   // key: часть в catalog.go; lx, ly: где подпись
   const REGIONS = [
@@ -25,34 +25,33 @@ window.Carcass = (function () {
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  // slots: массив слотов туши (из API). side: 'L' | 'R'. state(slot) -> free|sel|own|took
-  function svg({ slots, side, state, interactive, showKg }) {
-    const byPart = {};
-    slots.forEach(s => { (byPart[s.part] = byPart[s.part] || {})[s.side || ''] = s; });
-    const pick = key => {
-      for (const k of ALIAS[key] || [key]) {
-        const p = byPart[k];
-        if (p) return p[side] || p[''];
-      }
-      return null;
-    };
+  // parts: части туши из каталога (catalog.species[].parts). side: 'L' | 'R'.
+  // state(pieceId) -> free | sel | own | took | none, где pieceId = 'ortan_L', 'neck', ...
+  // hl: множество pieceId, которые подсвечиваются обводкой (доля под курсором).
+  function pieceOf(parts, key, side) {
+    for (const k of ALIAS[key] || [key]) {
+      const p = parts.find(x => x.key === k);
+      if (p) return { part: p, id: p.paired ? k + '_' + side : k };
+    }
+    return null;
+  }
+  function svg({ parts, side, state, hl, interactive }) {
     const mirror = side === 'R';
     const X = x => (mirror ? 1000 - x : x);
     let shapes = '', labels = '';
     for (const r of REGIONS) {
-      const s = pick(r.key);
-      if (!s) { shapes += `<path class="part none" d="${r.d}"/>`; continue; }
-      const st = state(s);
-      const name = s.name.split(' ');
-      const title = `${s.name}${s.side ? ' (' + (s.side === 'L' ? 'сол' : 'оң') + ')' : ''}, ${s.kg} кг`;
-      shapes += `<path class="part ${st}" data-slot="${s.id}" d="${r.d}" ${interactive && (st === 'free' || st === 'sel') ? 'tabindex="0" role="button"' : ''} aria-label="${esc(title)}"><title>${esc(title)}</title></path>`;
-      const fs = r.small ? 16 : 19;
-      const lines = r.small ? [s.name] : name;
-      const y0 = r.ly - (lines.length - 1) * fs * 0.55;
+      const pc = pieceOf(parts, r.key, side);
+      if (!pc) { shapes += `<path class="part none" d="${r.d}"/>`; continue; }
+      const st = state(pc.id);
+      const title = `${pc.part.name}${pc.part.paired ? ' (' + (side === 'L' ? 'сол' : 'оң') + ')' : ''}`;
+      const on = hl && hl.has(pc.id) ? ' hl' : '';
+      shapes += `<path class="part ${st}${on}" data-piece="${pc.id}" d="${r.d}" ${interactive && st !== 'none' ? 'tabindex="0" role="button"' : ''} aria-label="${esc(title)}"><title>${esc(title)}</title></path>`;
+      const lines = r.small ? [pc.part.name] : pc.part.name.split(' ');
+      const y0 = r.ly - (lines.length - 1) * (r.small ? 16 : 19) * 0.55;
       labels += `<text class="lbl ${r.small ? 'sm ' : ''}${st}" x="${X(r.lx)}" y="${y0}">` +
         lines.map((w, i) => `<tspan x="${X(r.lx)}" dy="${i ? '1.1em' : 0}">${esc(w)}</tspan>`).join('') + '</text>';
-      if (showKg && !r.small) labels += `<text class="lbl kgl ${st}" x="${X(r.lx)}" y="${y0 + lines.length * fs * 1.1 + 2}">${s.kg} кг</text>`;
     }
+    // подсвеченные куски рисуем поверх, чтобы обводка была видна целиком
     return `<svg viewBox="40 78 920 432" role="group" class="carcass">
       <defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="var(--took)"/><line y2="10" stroke="var(--bg)" stroke-width="3"/></pattern>
       <pattern id="ownp" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" fill="var(--own)"/><line y2="12" stroke="var(--mine)" stroke-width="5"/></pattern></defs>
@@ -60,6 +59,7 @@ window.Carcass = (function () {
         <path class="ghost" d="${GHOST}"/>
         <path class="head" d="${HEAD}"/>
         ${shapes}
+        ${REGIONS.map(r => { const pc = pieceOf(parts, r.key, side); return pc && hl && hl.has(pc.id) ? `<path class="hlo" d="${r.d}"/>` : ''; }).join('')}
       </g>
       <text class="lbl head-l" x="${X(128)}" y="182">Бас</text>
       ${labels}
@@ -73,5 +73,5 @@ window.Carcass = (function () {
       <g class="m-took" clip-path="url(#mc${pct})">${REGIONS.map(r => `<path d="${r.d}"/>`).join('')}</g></svg>`;
   }
 
-  return { svg, mini, REGIONS };
+  return { svg, mini, REGIONS, pieceOf };
 })();
