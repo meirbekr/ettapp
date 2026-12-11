@@ -19,7 +19,7 @@ main{flex:1;padding-block:clamp(20px,3vw,40px)}
 /* шапка */
 header.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:20}
 .top .wrap{display:flex;align-items:center;gap:12px;min-height:64px}
-.logo{font:800 24px Rubik,sans-serif;letter-spacing:-.02em;text-decoration:none;margin-right:auto}.logo b{color:var(--mine)}
+.logo{display:flex;align-items:center;gap:8px;font:800 26px/1 Inter,sans-serif;letter-spacing:-.03em;text-decoration:none;color:var(--ink);margin-right:auto}.logo img{display:block;height:34px;width:auto}.logo b{color:var(--mine);font-weight:inherit}
 nav.menu{display:flex;gap:4px;align-items:center}
 nav.menu a{text-decoration:none;font-weight:500;font-size:15px;padding:8px 10px;border-radius:8px;white-space:nowrap}
 nav.menu a:hover{background:var(--panel)}nav.menu a.on{color:var(--mine)}
