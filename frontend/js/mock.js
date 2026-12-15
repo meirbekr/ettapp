@@ -97,7 +97,7 @@ window.Mock = (function () {
     return d.length === 11 && d[0] === '7' ? '+' + d : null;
   }
   function userBy(token) { const id = db.sessions[token]; return id ? db.users.find(u => u.id === id) : null; }
-  function withAdmin(u) { return { ...u, is_admin: u.phone === ADMIN }; }
+  function withAdmin(u) { return { role: '', ...u, is_admin: u.phone === ADMIN }; }
   function butcherDate(fullAt) {
     if (!fullAt) return undefined;
     const d = new Date(new Date(fullAt).getTime() + 5 * 3600e3 + 86400e3);
@@ -158,13 +158,13 @@ window.Mock = (function () {
           if (String(body.code).trim() !== db.codes[ph]) err(400, 'Неверный код');
           delete db.codes[ph];
           let u = db.users.find(x => x.phone === ph);
-          if (!u) { u = { id: ++db.seq.user, phone: ph, name: '', address: '' }; db.users.push(u); }
+          if (!u) { u = { id: ++db.seq.user, phone: ph, name: '', address: '', role: '' }; db.users.push(u); }
           const tok = 'demo-' + Math.random().toString(36).slice(2);
           db.sessions[tok] = u.id;
           return { token: tok, user: withAdmin(u) };
         }
         case 'GET me': return withAdmin(need());
-        case 'PATCH me': { const u = need(); if (body.name != null) u.name = String(body.name).trim().slice(0, 60); if (body.address != null) u.address = String(body.address).trim().slice(0, 200); return withAdmin(u); }
+        case 'PATCH me': { const u = need(); if (body.name != null) u.name = String(body.name).trim().slice(0, 60); if (body.address != null) u.address = String(body.address).trim().slice(0, 200); if (body.role != null) { if (!['buyer', 'farmer'].includes(body.role)) err(400, 'Роль должна быть buyer или farmer'); u.role = body.role; } return withAdmin(u); }
         case 'GET lots': {
           const st = qs.get('status');
           return sortLots(db.lots.filter(l => st ? l.status === st : l.status !== 'delivered')).map(l => lotOut(l));

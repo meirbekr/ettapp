@@ -122,6 +122,10 @@ func TestFullFlow(t *testing.T) {
 	if me := admin.do("GET", "/api/me", nil, 200); me["is_admin"] != true {
 		t.Fatal("admin flag missing")
 	}
+	if me := alma.do("PATCH", "/api/me", map[string]any{"role": "buyer"}, 200); me["role"] != "buyer" {
+		t.Fatalf("role not saved: %v", me)
+	}
+	alma.do("PATCH", "/api/me", map[string]any{"role": "boss"}, 400)
 	anon.do("POST", "/api/lots/1/claims", map[string]any{}, 401)
 
 	lot := farmer.createLot(map[string]string{
