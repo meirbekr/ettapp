@@ -64,7 +64,7 @@
   // ---------- шапка ----------
   function renderChrome(route) {
     const u = API.user;
-    const links = [['#/catalog', 'nav_catalog'], ['#/whole', 'nav_whole'], ['#/farmers', 'nav_farmers'], ['#/investors', 'nav_investors']];
+    const links = [['#/catalog', 'nav_catalog'], ['#/farmers', 'nav_farmers']];
     if (u) links.push(['#/orders', 'nav_orders'], ['#/cabinet', 'nav_cabinet']);
     if (u && u.is_admin) links.push(['#/admin', 'nav_admin']);
     links.push(u ? ['#/me', null] : ['#/login', 'nav_login']);
@@ -80,7 +80,7 @@
     const demo = $('#demo');
     demo.hidden = !API.demo;
     if (API.demo) { demo.innerHTML = `${t('demo_bar')}<button id="reset">${t('demo_reset')}</button>`; $('#reset').onclick = () => { Mock.reset(); API.logout(); go(); }; }
-    $('#foot').innerHTML = `<div>${t('footer')}</div>`;
+    $('#foot').innerHTML = `<div>${t('footer')}</div><nav class="flinks"><a href="#/catalog?sp=sogym">${t('nav_whole')}</a><a href="#/investors">${t('nav_investors')}</a></nav>`;
   }
 
   // ---------- страницы ----------
@@ -101,27 +101,21 @@
       <div class="steps">${[1, 2, 3].map(i => `<div><h3>${t(`how${i}_t`)}</h3><p class="mute">${t(`how${i}_p`)}</p></div>`).join('')}</div>
       <h2>${t('near_t')}</h2>
       <div class="cards">${lots.slice(0, 3).map(lotCard).join('') || `<p class="mute">${t('no_lots')}</p>`}</div>
-      <p><a class="btn" href="#/catalog">${t('all_lots')} →</a></p>
-      <h2>${t('who_t')}</h2>
-      <div class="cols3">
-        ${[['who_buyer', '#/catalog'], ['who_farmer', '#/farmers'], ['who_inv', '#/investors']].map(([k, h]) => `<div class="box"><h3>${t(k)}</h3><p class="mute">${t(k + '_p')}</p><a href="${h}">${t('more')} →</a></div>`).join('')}
-      </div>`;
+      <p><a class="btn" href="#/catalog">${t('all_lots')} →</a></p>`;
     // картинка-пример: подсвечена одна доля, куски из разных частей туши
     const demo = new Set(['ortan_L', 'jaya', 'rib_L', 'neck']), took = new Set(['jaur_L', 'jamb_L', 'brisket', 'tokp_L']);
     $('#heroFig').innerHTML = Carcass.svg({ parts: partsOfSpecies('horse'), side: 'L', state: p => demo.has(p) ? 'sel' : took.has(p) ? 'took' : 'free', hl: demo });
   };
 
   pages.catalog = async function catalog(q) {
-    const sp = q.get('sp') || '', st = q.get('st') || 'open';
-    const lots = (await API.lots(st === 'open' ? 'open' : '')).filter(l => (!sp || l.species === sp) && (st !== 'done' || l.status !== 'open'));
+    const sp = q.get('sp') || '';
+    const lots = (await API.lots('open')).filter(l => !sp || (sp === 'sogym' ? l.whole_only : l.species === sp));
     const chip = (k, v, label, cur) => `<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${cur === v}">${label}</button>`;
     view.innerHTML = `<h1>${t('cat_t')}</h1><p class="lead">${t('cat_p')}</p>
-      <div class="chips">${chip('sp', '', t('f_all'), sp)}${CAT.species.map(s => chip('sp', s.key, esc(I18N.speciesName(s.key)), sp)).join('')}</div>
-      <div class="chips">${chip('st', 'open', t('f_open'), st)}${chip('st', 'done', t('f_done'), st)}${chip('st', 'all', t('f_all'), st)}</div>
+      <div class="chips">${chip('sp', '', t('f_all'), sp)}${CAT.species.map(s => chip('sp', s.key, esc(I18N.speciesName(s.key)), sp)).join('')}${chip('sp', 'sogym', t('sogym'), sp)}</div>
       <div class="cards">${lots.map(lotCard).join('') || `<p class="mute">${t('no_lots')}</p>`}</div>`;
     view.querySelectorAll('.chip').forEach(b => b.onclick = () => {
-      const p = new URLSearchParams({ sp, st }); p.set(b.dataset.k, b.dataset.v);
-      location.hash = '#/catalog?' + p;
+      location.hash = b.dataset.v ? '#/catalog?sp=' + b.dataset.v : '#/catalog';
     });
   };
 
@@ -164,11 +158,8 @@
     view.innerHTML = `
       <h1>${esc(lotTitle(l))}</h1>
       <div class="meta">
-        <span>${t('farm')}: <b><a href="#/farmer/${l.farmer_id}">${esc(l.farmer_name)}</a></b></span>
-        <span>${t('place')}: <b>${esc(l.place)}</b></span>
-        <span>${t('age')}: <b>${ageText(l.age_years)}</b></span>
-        <span>${t('sex')}: <b>${sexText(l.species, l.sex)}</b></span>
-        <span>${t('price')}: <b>${fmt(l.price_per_kg)} ${t('per_kg')}</b></span>
+        <span><a href="#/farmer/${l.farmer_id}">${esc(l.farmer_name)}</a> · ${esc(l.place)} · ${sexText(l.species, l.sex)}, ${ageText(l.age_years)}</span>
+        <span><b>${fmt(l.price_per_kg)} ${t('per_kg')}</b></span>
         ${l.butcher_date ? `<span>${t('butcher')}: <b>${I18N.date(l.butcher_date)}</b></span>` : ''}
       </div>
       ${open ? (l.whole_only ? `<div class="hint"><b>${t('sogym')}.</b> ${t('sogym_note')}</div>` : '') : `<div class="hint">${t('lot_closed')}</div>${track(l.status)}`}
@@ -181,7 +172,6 @@
             <span><i style="background:var(--free)"></i>${t('lg_free')}</span>${open ? `<span><i style="background:var(--mine)"></i>${t('lg_sel')}</span>` : ''}
             <span><i style="background:var(--own)"></i>${t('lg_own')}</span><span><i style="background:var(--took)"></i>${t('lg_took')}</span>
           </div>
-          <p class="small mute">${t('head_note')}</p>
           <h3 style="margin-top:20px">${t('eq_mix_t')}</h3>
           ${one ? mixView(one.mix) : ''}
           <div class="shares" id="shares"></div>
@@ -189,9 +179,11 @@
         </div>
         <aside class="panel" id="panel"></aside>
       </div>
-      <h2>${t('list_t')}</h2>
-      <div class="scroll"><table id="tbl"></table></div>
-      <p class="small mute">${t('lot_note')}</p>`;
+      <details class="more">
+        <summary>${t('list_t')}</summary>
+        <div class="scroll"><table id="tbl"></table></div>
+        <p class="small mute">${t('head_note')} ${t('lot_note')}</p>
+      </details>`;
     drawLot(l);
   };
 

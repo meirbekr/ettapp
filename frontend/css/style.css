@@ -190,3 +190,9 @@ footer{border-top:1px solid var(--line);padding:20px 0 calc(20px + env(safe-area
 .mixbar i{display:block}.mixbar .meat{background:var(--mine)}.mixbar .rib{background:#d9822b}.mixbar .bone{background:#c9b79c}
 .mixlg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute)}
 .mixlg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+/* упрощение: подробности под катом, ссылки в подвале */
+details.more{margin-top:32px;border-top:1px solid var(--line);padding-top:14px}
+details.more summary{cursor:pointer;font-weight:600;font-size:17px;padding:6px 0}
+details.more[open] summary{margin-bottom:10px}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
+.flinks{display:flex;gap:18px}.flinks a{color:var(--mute)}
