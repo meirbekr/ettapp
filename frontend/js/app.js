@@ -65,7 +65,8 @@
   function renderChrome(route) {
     const u = API.user;
     const links = [['#/catalog', 'nav_catalog'], ['#/farmers', 'nav_farmers']];
-    if (u) links.push(['#/orders', 'nav_orders'], ['#/cabinet', 'nav_cabinet']);
+    if (u && u.role !== 'farmer') links.push(['#/orders', 'nav_orders']);
+    if (u && u.role !== 'buyer') links.push(['#/cabinet', 'nav_cabinet']);
     if (u && u.is_admin) links.push(['#/admin', 'nav_admin']);
     links.push(u ? ['#/me', null] : ['#/login', 'nav_login']);
     $('#menu').innerHTML = links.map(([h, k]) => `<a href="${h}" class="${route === h.slice(2) ? 'on' : ''}">${k ? t(k) : esc(u.name || u.phone)}</a>`).join('');
@@ -461,13 +462,27 @@
           if (r.dev_code) { $('#dev').hidden = false; $('#dev').textContent = t('li_dev') + r.dev_code; f.code.value = r.dev_code; }
           f.code.focus();
         } else {
-          await API.verify(f.phone.value, f.code.value);
-          location.hash = next;
+          const u = await API.verify(f.phone.value, f.code.value);
+          if (u.role) location.hash = next; else chooseRole(next);
         }
       } catch (err) { $('#lerr').textContent = errText(err); }
       btn.disabled = false;
     };
   };
+
+  // первый вход: один вопрос, покупатель или фермер
+  const roleBtns = cur => ['buyer', 'farmer'].map(r => `<button type="button" class="box role ${cur === r ? 'on' : ''}" data-r="${r}" aria-pressed="${cur === r}"><b>${t('role_' + r)}</b><span class="mute small">${t('role_' + r + '_p')}</span></button>`).join('');
+  function chooseRole(next) {
+    renderChrome('login');
+    view.innerHTML = `<div class="narrow"><h1>${t('role_t')}</h1><p class="lead">${t('role_p')}</p><div class="roles">${roleBtns('')}</div><div class="err" id="rerr"></div></div>`;
+    view.querySelectorAll('.role').forEach(b => b.onclick = async () => {
+      try {
+        const u = await API.updateMe({ role: b.dataset.r });
+        location.hash = next === '#/' && u.role === 'farmer' ? '#/cabinet' : next;
+        renderChrome(location.hash.slice(2).split('?')[0]);
+      } catch (err) { $('#rerr').textContent = errText(err); }
+    });
+  }
 
   pages.me = async function me() {
     if (needLogin()) return;
@@ -476,9 +491,13 @@
       <form id="mf" class="box">
         <label class="f">${t('me_name')}<input name="name" maxlength="60" value="${esc(u.name)}"></label>
         <label class="f">${t('me_addr')}<input name="address" maxlength="200" value="${esc(u.address)}"></label>
+        <div class="f">${t('me_role')}<div class="roles">${roleBtns(u.role)}</div></div>
         <div class="btns"><button class="btn red" type="submit">${t('save')}</button><button class="btn" type="button" id="out">${t('nav_logout')}</button></div>
       </form></div>`;
     $('#out').onclick = () => { API.logout(); location.hash = '#/'; };
+    view.querySelectorAll('.role').forEach(b => b.onclick = async () => {
+      try { await API.updateMe({ role: b.dataset.r }); toast(t('saved')); pages.me(); renderChrome('me'); } catch (err) { toast(errText(err)); }
+    });
     $('#mf').onsubmit = async e => {
       e.preventDefault();
       try { await API.updateMe(Object.fromEntries(new FormData(e.target))); toast(t('saved')); renderChrome('me'); } catch (err) { toast(errText(err)); }

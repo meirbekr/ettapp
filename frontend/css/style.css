@@ -54,7 +54,7 @@ h3{font:700 19px/1.25 Rubik,sans-serif;margin:0 0 6px}
 .btn.sm{min-height:36px;padding:6px 12px;font-size:14px;border-radius:9px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btns{display:flex;flex-wrap:wrap;gap:10px}
-label.f{display:block;font-size:14px;font-weight:600;margin-bottom:12px}
+label.f,div.f{display:block;font-size:14px;font-weight:600;margin-bottom:12px}
 label.f input,label.f select,label.f textarea{display:block;width:100%;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--bg);font-weight:400;font-size:16px;min-height:46px}
 label.f input:focus,label.f select:focus,label.f textarea:focus{outline:2px solid var(--mine);outline-offset:-1px}
 label.chk{display:flex;gap:8px;align-items:center;margin-bottom:12px}
@@ -196,3 +196,8 @@ details.more summary{cursor:pointer;font-weight:600;font-size:17px;padding:6px 0
 details.more[open] summary{margin-bottom:10px}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
 .flinks{display:flex;gap:18px}.flinks a{color:var(--mute)}
+/* выбор роли */
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 4px}
+@media(max-width:480px){.roles{grid-template-columns:1fr}}
+.role{display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer;font:inherit;color:inherit;border:2px solid var(--line)}
+.role b{font-size:17px}.role.on,.role:hover{border-color:var(--mine)}

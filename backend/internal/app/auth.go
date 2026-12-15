@@ -28,6 +28,7 @@ type User struct {
 	Phone   string `json:"phone"`
 	Name    string `json:"name"`
 	Address string `json:"address"`
+	Role    string `json:"role"` // "buyer", "farmer" или "" (ещё не выбрал)
 	IsAdmin bool   `json:"is_admin"`
 }
 
@@ -166,7 +167,7 @@ func (s *Server) verifyCode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) loadUser(ctx context.Context, id int64) (*User, error) {
 	u := &User{}
-	err := s.db.QueryRow(ctx, `SELECT id, phone, name, address FROM users WHERE id=$1`, id).Scan(&u.ID, &u.Phone, &u.Name, &u.Address)
+	err := s.db.QueryRow(ctx, `SELECT id, phone, name, address, role FROM users WHERE id=$1`, id).Scan(&u.ID, &u.Phone, &u.Name, &u.Address, &u.Role)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +215,7 @@ func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) getMe(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, userFrom(r)) }
 
 func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Name, Address *string }
+	var in struct{ Name, Address, Role *string }
 	if err := readJSON(r, &in); err != nil {
 		writeErr(w, 400, err.Error())
 		return
@@ -226,7 +227,14 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	if in.Address != nil {
 		u.Address = clip(*in.Address, 200)
 	}
-	if _, err := s.db.Exec(r.Context(), `UPDATE users SET name=$1, address=$2 WHERE id=$3`, u.Name, u.Address, u.ID); err != nil {
+	if in.Role != nil {
+		if *in.Role != "buyer" && *in.Role != "farmer" {
+			writeErr(w, 400, "Роль должна быть buyer или farmer")
+			return
+		}
+		u.Role = *in.Role
+	}
+	if _, err := s.db.Exec(r.Context(), `UPDATE users SET name=$1, address=$2, role=$3 WHERE id=$4`, u.Name, u.Address, u.Role, u.ID); err != nil {
 		s.fail(w, r, err)
 		return
 	}
