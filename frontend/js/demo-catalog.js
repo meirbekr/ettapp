@@ -267,7 +267,7 @@ window.ETT_DEMO_CATALOG = {
     }
    ],
    "shares": 18,
-   "even_cut": false
+   "even_cut": true
   },
   {
    "key": "sheep",
