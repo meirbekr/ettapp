@@ -19,6 +19,13 @@ window.Mock = (function () {
     g.parts.forEach(k => { const p = by[k]; if (!p) return; if (p.paired) out.push(k + '_L', k + '_R'); else out.push(k); });
     return out;
   }
+  // Каждая часть режется поровну на все доли, как evenCuts() в catalog.go
+  const r3 = x => Math.round(x * 1000) / 1000;
+  function evenCuts(species, i, n, kg) {
+    const side = i < n / 2 ? '_L' : '_R';
+    return partsOf(species).map(p => ({ key: p.paired ? p.key + side : p.key, kg: r3(kg * (p.paired ? 2 : 1) * p.share_pct / 100) }));
+  }
+  const cutsMix = cuts => CAT.share_mix.map(g => ({ key: g.key, kg: r1(cuts.filter(c => g.parts.includes(c.key.replace(/_[LR]$/, ''))).reduce((a, c) => a + c.kg, 0)) }));
   function slots(species, carcass, ppk) {
     const sp = CAT.species.find(s => s.key === species);
     const n = sp ? sp.shares : 0;
@@ -27,13 +34,19 @@ window.Mock = (function () {
     const groups = CAT.share_mix.map(g => groupPieces(species, g));
     const out = [];
     for (let i = 0; i < n; i++) {
+      const base = { id: 's' + (i + 1), part: 'share', name: 'Үлес №' + (i + 1), name_ru: 'Доля №' + (i + 1), is_jilik: true, kg, price };
+      if (sp.even_cut) {
+        const cuts = evenCuts(species, i, n, kg);
+        out.push({ ...base, pieces: cuts.map(c => c.key), mix: cutsMix(cuts), cuts });
+        continue;
+      }
       const pieces = [];
       groups.forEach(gr => {
         let got = false;
         for (let j = i; j < gr.length; j += n) { pieces.push(gr[j]); got = true; }
         if (!got && gr.length) pieces.push(gr[i % gr.length]);
       });
-      out.push({ id: 's' + (i + 1), part: 'share', name: 'Үлес №' + (i + 1), name_ru: 'Доля №' + (i + 1), is_jilik: true, kg, price, pieces,
+      out.push({ ...base, pieces,
         mix: CAT.share_mix.map(g => ({ key: g.key, kg: r1(kg * g.pct / 100) })) });
     }
     return out;
@@ -123,7 +136,7 @@ window.Mock = (function () {
     const l = db.lots.find(x => x.id === o.lot_id);
     const f = db.users.find(u => u.id === l.farmer_id);
     const idx = index(l);
-    const items = db.claims.filter(c => c.order_id === o.id).sort((a, b) => a.slot.length - b.slot.length || a.slot.localeCompare(b.slot)).map(c => ({ slot: c.slot, name: idx[c.slot].name, name_ru: idx[c.slot].name_ru, kg: c.kg, price: c.price, pieces: idx[c.slot].pieces, mix: idx[c.slot].mix }));
+    const items = db.claims.filter(c => c.order_id === o.id).sort((a, b) => a.slot.length - b.slot.length || a.slot.localeCompare(b.slot)).map(c => ({ slot: c.slot, name: idx[c.slot].name, name_ru: idx[c.slot].name_ru, kg: c.kg, price: c.price, pieces: idx[c.slot].pieces, mix: idx[c.slot].mix, cuts: idx[c.slot].cuts }));
     return { id: o.id, lot_id: l.id, lot_status: l.status, species: l.species, farmer_name: f.name, place: l.place, butcher_date: butcherDate(l.full_at), buyer_name: o.name, phone: o.phone, address: o.address, delivery_status: o.delivery_status, items, total_kg: Math.round(items.reduce((a, i) => a + i.kg, 0) * 10) / 10, total_price: items.reduce((a, i) => a + i.price, 0) };
   }
   function orders(filter) { return db.orders.filter(filter).sort((a, b) => b.lot_id - a.lot_id || a.id - b.id).map(orderOut); }

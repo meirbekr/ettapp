@@ -7,6 +7,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => Math.round(n).toLocaleString('ru-RU').replace(/[\s,]/g, ' ');
   const kg1 = n => (Math.round(n * 10) / 10).toLocaleString('ru-RU');
+  const kg2 = n => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
   let CAT = null;
 
   // ---------- общие кусочки ----------
@@ -103,9 +104,10 @@
       <h2>${t('near_t')}</h2>
       <div class="cards">${lots.slice(0, 3).map(lotCard).join('') || `<p class="mute">${t('no_lots')}</p>`}</div>
       <p><a class="btn" href="#/catalog">${t('all_lots')} →</a></p>`;
-    // картинка-пример: подсвечена одна доля, куски из разных частей туши
-    const demo = new Set(['ortan_L', 'jaya', 'rib_L', 'neck']), took = new Set(['jaur_L', 'jamb_L', 'brisket', 'tokp_L']);
-    $('#heroFig').innerHTML = Carcass.svg({ parts: partsOfSpecies('horse'), side: 'L', state: p => demo.has(p) ? 'sel' : took.has(p) ? 'took' : 'free', hl: demo });
+    // картинка-пример: подсвечена одна доля, в ней кусок от каждой части туши
+    const horse = CAT.species.find(s => s.key === 'horse');
+    const demo = piece => Array.from({ length: /_[LR]$/.test(piece) ? horse.shares / 2 : horse.shares }, (_, i) => ({ id: 's' + (i + 1), state: i === 2 ? 'sel' : i < 2 ? 'took' : 'free' }));
+    $('#heroFig').innerHTML = Carcass.svg({ parts: horse.parts, side: 'L', slices: demo });
   };
 
   pages.catalog = async function catalog(q) {
@@ -148,6 +150,17 @@
     return (CAT.share_mix || []).map(g => ({ key: g.key, kg: Math.round((m[g.key] || 0) * 10) / 10 }));
   }
 
+  // сколько каждой части в туше и в одной доле (когда части режутся поровну)
+  function cutsTable(l) {
+    const cuts = {};
+    l.slots[0].cuts.forEach(c => cuts[c.key.replace(/_[LR]$/, '')] = c.kg);
+    const whole = p => l.carcass_kg * p.share_pct * (p.paired ? 2 : 1) / 100;
+    const rows = [...partsOfSpecies(l.species)].sort((a, b) => whole(b) - whole(a));
+    return `<thead><tr><th>${t('c_part')}</th><th class="n">${t('c_whole')}</th><th class="n">${t('c_one')}</th></tr></thead><tbody>` +
+      rows.map(p => `<tr><td><b>${esc(p.name)}</b>${I18N.lang === 'kz' ? '' : ` <span class="mute small">${esc(p.name_ru)}</span>`}</td><td class="n">${kg1(whole(p))} ${t('kg')}</td><td class="n"><b>${kg2(cuts[p.key])} ${t('kg')}</b></td></tr>`).join('') +
+      `<tr><td><b>${t('or_total')}</b></td><td class="n">${kg1(l.carcass_kg)} ${t('kg')}</td><td class="n"><b>${kg1(l.slots[0].kg)} ${t('kg')}</b></td></tr></tbody>`;
+  }
+
   pages.lot = async function lotPage(q, id) {
     if (lotState.id !== +id) { lotState.id = +id; lotState.sel = new Set(); lotState.side = 'L'; }
     lotState.hover = null;
@@ -156,6 +169,7 @@
     if ((q.get('all') === '1' || l.whole_only) && l.status === 'open') l.slots.filter(s => !s.taken).forEach(s => lotState.sel.add(s.id));
     const open = l.status === 'open';
     const one = l.slots[0];
+    const even = !!(one && one.cuts);
     view.innerHTML = `
       <h1>${esc(lotTitle(l))}</h1>
       <div class="meta">
@@ -166,7 +180,7 @@
       ${open ? (l.whole_only ? `<div class="hint"><b>${t('sogym')}.</b> ${t('sogym_note')}</div>` : '') : `<div class="hint">${t('lot_closed')}</div>${track(l.status)}`}
       <div class="lot">
         <div>
-          <div class="hint" style="margin-top:0">${t('eq_note', { n: l.slots.length, kg: kg1(one ? one.kg : 0), sum: fmt(one ? one.price : 0) })}</div>
+          <div class="hint" style="margin-top:0">${t('eq_note', { n: l.slots.length, kg: kg1(one ? one.kg : 0), sum: fmt(one ? one.price : 0) })}${even ? ' ' + t('even_note', { n: l.slots.length }) : ''}</div>
           <div class="sides" id="sides"></div>
           <div class="fig ${open ? '' : 'ro'}" id="fig"></div>
           <div class="legend">
@@ -180,8 +194,8 @@
         </div>
         <aside class="panel" id="panel"></aside>
       </div>
-      <details class="more">
-        <summary>${t('list_t')}</summary>
+      <details class="more" ${even ? 'open' : ''}>
+        <summary>${t(even ? 'even_t' : 'list_t')}</summary>
         <div class="scroll"><table id="tbl"></table></div>
         <p class="small mute">${t('head_note')} ${t('lot_note')}</p>
       </details>`;
@@ -219,16 +233,19 @@
     $('#sides').innerHTML = ['L', 'R'].map(sd => `<button data-s="${sd}" aria-pressed="${S.side === sd}">${t('side_' + sd)}${count(sd) ? `<em>${count(sd)}</em>` : ''}</button>`).join('');
     $('#sides').querySelectorAll('button').forEach(b => b.onclick = () => { S.side = b.dataset.s; drawLot(l); });
 
+    const even = !!l.slots[0].cuts;
+    const slices = piece => sharesWith(piece).map(s => ({ id: s.id, state: state(s), hl: s.id === S.hover }));
     const drawFig = () => {
       const hs = S.hover && l.slots.find(s => s.id === S.hover);
       const fig = $('#fig');
-      fig.innerHTML = Carcass.svg({ parts: partsOfSpecies(l.species), side: S.side, state: pieceState, hl: hs ? new Set(hs.pieces) : null, interactive: open && !l.whole_only });
+      fig.innerHTML = Carcass.svg({ parts: partsOfSpecies(l.species), side: S.side, state: pieceState, slices: even ? slices : null, hl: hs ? new Set(hs.pieces) : null, interactive: open && !l.whole_only });
       fig.querySelectorAll('[data-piece]').forEach(el => {
         el.onclick = () => clickPiece(el.dataset.piece);
         el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clickPiece(el.dataset.piece); } };
       });
     };
     drawFig();
+    $('#fig').querySelectorAll('[data-share]').forEach(el => { el.onclick = () => toggle(el.dataset.share); });
 
     // сетка долей: наведение подсвечивает куски доли на схеме
     $('#shares').innerHTML = l.slots.map(s => {
@@ -266,7 +283,8 @@
       checkout(l, sel, kg, sum);
     };
 
-    // таблица долей
+    // таблица долей; при равной нарезке доли одинаковы, поэтому таблица по частям
+    if (even) { $('#tbl').innerHTML = cutsTable(l); return; }
     $('#tbl').innerHTML = `<thead><tr><th>${t('c_share')}</th><th>${t('c_from')}</th><th class="n">${t('c_kg')}</th><th class="n">${t('c_price')}</th><th>${t('c_state')}</th></tr></thead><tbody>` +
       l.slots.map(s => {
         const c = state(s);
@@ -281,8 +299,9 @@
 
   // одна доля в заказе: вес, состав и из каких частей туши
   function itemView(species, i) {
+    const from = i.cuts ? i.cuts.map(c => `${esc(pieceName(species, c.key))} ${kg2(c.kg)}`).join(', ') + ' ' + t('kg') : (i.pieces || []).map(p => esc(pieceName(species, p))).join(', ');
     return `<div class="pills"><span class="pill j"><b>${esc(I18N.lang === 'kz' ? i.name : i.name_ru)}</b> · ${kg1(i.kg)} ${t('kg')}</span>${(i.mix || []).map(m => `<span class="pill">${esc(mixName(m.key))} ${kg1(m.kg)}</span>`).join('')}</div>
-      <div class="small mute">${(i.pieces || []).map(p => esc(pieceName(species, p))).join(', ')}</div>`;
+      <div class="small mute">${from}</div>`;
   }
 
   function checkout(l, sel, kg, sum) {

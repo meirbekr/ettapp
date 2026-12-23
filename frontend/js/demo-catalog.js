@@ -111,7 +111,7 @@ window.ETT_DEMO_CATALOG = {
      "key": "jal",
      "name": "Жал",
      "name_ru": "гривный жир",
-     "share_pct": 3,
+     "share_pct": 1,
      "paired": false,
      "is_jilik": false
     },
@@ -119,7 +119,7 @@ window.ETT_DEMO_CATALOG = {
      "key": "neck",
      "name": "Мойын",
      "name_ru": "шея",
-     "share_pct": 5,
+     "share_pct": 7,
      "paired": false,
      "is_jilik": false
     },
@@ -156,7 +156,8 @@ window.ETT_DEMO_CATALOG = {
      "is_jilik": false
     }
    ],
-   "shares": 12
+   "shares": 12,
+   "even_cut": true
   },
   {
    "key": "cow",
@@ -265,7 +266,8 @@ window.ETT_DEMO_CATALOG = {
      "is_jilik": false
     }
    ],
-   "shares": 18
+   "shares": 18,
+   "even_cut": false
   },
   {
    "key": "sheep",
@@ -374,7 +376,8 @@ window.ETT_DEMO_CATALOG = {
      "is_jilik": false
     }
    ],
-   "shares": 4
+   "shares": 4,
+   "even_cut": false
   }
  ],
  "statuses": [

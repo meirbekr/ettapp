@@ -103,10 +103,11 @@ func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {
 		Species
 		Parts  []Part `json:"parts"`
 		Shares int    `json:"shares"`
+		Even   bool   `json:"even_cut"`
 	}
 	var out []sp
 	for _, x := range speciesList {
-		out = append(out, sp{x, Parts(x.Key), ShareCount[x.Key]})
+		out = append(out, sp{x, Parts(x.Key), ShareCount[x.Key], EvenCut[x.Key]})
 	}
 	writeJSON(w, 200, map[string]any{"species": out, "share_mix": ShareMix, "statuses": lotStatuses})
 }

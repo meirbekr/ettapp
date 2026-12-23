@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 )
 
 // Part is one piece of a carcass. Paired parts exist on both sides
@@ -30,8 +32,8 @@ var jilikParts = []Part{
 // Extra parts can only be taken together with at least one жілік.
 var extraParts = map[string][]Part{
 	"horse": {
-		{"jal", "Жал", "гривный жир", 3, false, false},
-		{"neck", "Мойын", "шея", 5, false, false},
+		{"jal", "Жал", "гривный жир", 1, false, false},
+		{"neck", "Мойын", "шея", 7, false, false},
 		{"spine", "Омыртқа", "хребет", 8, false, false},
 		{"jaya", "Жая", "крупный жир", 4, false, false},
 		{"rib", "Қазы-қабырға", "рёбра с казы", 8, true, false},
@@ -106,6 +108,13 @@ func Parts(species string) []Part {
 // ShareCount — на сколько равных долей делится туша.
 var ShareCount = map[string]int{"horse": 12, "cow": 18, "sheep": 4}
 
+// EvenCut — виды, у которых каждая часть туши режется поровну на все доли:
+// у коня каждый из 12 покупателей получает 1/12 жая, 1/12 мойын и т.д.
+// Парные части режутся на ShareCount/2 кусков с каждой стороны: первая
+// половина долей берёт левую сторону, вторая правую.
+// Остальные виды собираются по ShareMix: вес групп равный, но куски из разных частей.
+var EvenCut = map[string]bool{"horse": true}
+
 // MixGroup — одна составляющая доли: сколько % веса доли и из каких частей туши.
 type MixGroup struct {
 	Key    string   `json:"key"`
@@ -116,6 +125,8 @@ type MixGroup struct {
 }
 
 // ShareMix — состав каждой доли («стандарт честного микса»). Сумма Pct = 100.
+// У видов из EvenCut группы нужны только для подписи: их вес складывается
+// из реальных кусков, Pct не используется.
 var ShareMix = []MixGroup{
 	{"meat", "Жұмсақ ет / жіліктер", "сочная мякоть / жіліктер", 60,
 		[]string{"ortan", "jamb", "jaur", "tokp", "asyq", "kari", "jaya", "jal", "tail"}},
@@ -137,6 +148,13 @@ type Slot struct {
 	Price  int       `json:"price"`
 	Pieces []string  `json:"pieces"`
 	Mix    []MixPart `json:"mix"`
+	Cuts   []Cut     `json:"cuts,omitempty"` // только для EvenCut: вес каждого куска
+}
+
+// Cut is one piece of an evenly cut share: part key with side, and its weight.
+type Cut struct {
+	Key string  `json:"key"`
+	KG  float64 `json:"kg"`
 }
 
 // MixPart is one mix group inside a concrete share, in kg.
@@ -167,6 +185,39 @@ func groupPieces(species string, g MixGroup) []string {
 }
 
 func round1(x float64) float64 { return math.Round(x*10) / 10 }
+func round3(x float64) float64 { return math.Round(x*1000) / 1000 }
+
+// evenCuts cuts every part into n equal pieces and returns those of share i.
+func evenCuts(species string, i, n int, kg float64) []Cut {
+	side := "_L"
+	if i >= n/2 {
+		side = "_R"
+	}
+	var out []Cut
+	for _, p := range Parts(species) {
+		key, pct := p.Key, p.Share
+		if p.Paired {
+			key, pct = key+side, 2*pct
+		}
+		out = append(out, Cut{key, round3(kg * pct / 100)})
+	}
+	return out
+}
+
+// cutsMix sums the cuts of a share by mix group.
+func cutsMix(cuts []Cut) []MixPart {
+	out := []MixPart{}
+	for _, g := range ShareMix {
+		sum := 0.0
+		for _, c := range cuts {
+			if slices.Contains(g.Parts, strings.TrimSuffix(strings.TrimSuffix(c.Key, "_L"), "_R")) {
+				sum += c.KG
+			}
+		}
+		out = append(out, MixPart{g.Key, round1(sum)})
+	}
+	return out
+}
 
 func Slots(species string, carcassKG float64, pricePerKG int) []Slot {
 	n := ShareCount[species]
@@ -183,6 +234,15 @@ func Slots(species string, carcassKG float64, pricePerKG int) []Slot {
 	for i := 0; i < n; i++ {
 		s := Slot{ID: fmt.Sprintf("s%d", i+1), Part: "share", Name: fmt.Sprintf("Үлес №%d", i+1), NameRU: fmt.Sprintf("Доля №%d", i+1),
 			Jilik: true, KG: kg, Price: price, Pieces: []string{}, Mix: []MixPart{}}
+		if EvenCut[species] {
+			s.Cuts = evenCuts(species, i, n, kg)
+			for _, c := range s.Cuts {
+				s.Pieces = append(s.Pieces, c.Key)
+			}
+			s.Mix = cutsMix(s.Cuts)
+			out = append(out, s)
+			continue
+		}
 		for gi, g := range ShareMix {
 			// Куски группы раздаются по кругу: каждая часть туши попадает
 			// хотя бы в одну долю, и в каждой доле есть кусок из каждой группы.
