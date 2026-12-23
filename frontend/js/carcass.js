@@ -72,7 +72,7 @@ window.Carcass = (function () {
         <path class="ghost" d="${GHOST}"/>
         <path class="head" d="${HEAD}"/>
         ${shapes}
-        ${REGIONS.map(r => { const pc = pieceOf(parts, r.key, side); return pc && hl && hl.has(pc.id) ? `<path class="hlo" d="${r.d}"/>` : ''; }).join('')}
+        ${REGIONS.map(r => { const pc = pieceOf(parts, r.key, side); return !slices && pc && hl && hl.has(pc.id) ? `<path class="hlo" d="${r.d}"/>` : ''; }).join('')}
       </g>
       <text class="lbl head-l" x="${X(128)}" y="182">Бас</text>
       ${labels}

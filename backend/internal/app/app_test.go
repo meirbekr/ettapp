@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -375,9 +376,30 @@ func TestHorseEvenCut(t *testing.T) {
 			t.Errorf("%s: %v kg over all shares, want %v", key, total[key], want)
 		}
 	}
-	for _, sp := range []string{"cow", "sheep"} {
-		if Slots(sp, 240, 3000)[0].Cuts != nil {
-			t.Errorf("%s should keep the mixed shares", sp)
+	if Slots("sheep", 22, 3600)[0].Cuts != nil {
+		t.Error("sheep should keep the mixed shares")
+	}
+}
+
+// Корова: 18 долей, парные части режутся по 9 кусков с каждой стороны.
+func TestCowEvenCut(t *testing.T) {
+	count, total := map[string]int{}, map[string]float64{}
+	for _, s := range Slots("cow", 270, 3400) {
+		if s.KG != 15 || len(s.Cuts) != len(Parts("cow")) {
+			t.Fatalf("bad share: %+v", s)
+		}
+		for _, c := range s.Cuts {
+			count[c.Key]++
+			total[c.Key] += c.KG
+		}
+	}
+	for key, want := range map[string]float64{"neck": 16.2, "tail": 8.1, "rib_L": 24.3, "rib_R": 24.3, "ortan_R": 20.25} {
+		n := 18
+		if strings.HasSuffix(key, "_L") || strings.HasSuffix(key, "_R") {
+			n = 9
+		}
+		if count[key] != n || math.Abs(total[key]-want) > 0.02 {
+			t.Errorf("%s: %d pieces, %v kg, want %d and %v", key, count[key], total[key], n, want)
 		}
 	}
 }
