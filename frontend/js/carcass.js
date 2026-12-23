@@ -35,20 +35,33 @@ window.Carcass = (function () {
     }
     return null;
   }
-  function svg({ parts, side, state, hl, interactive }) {
+  // slices(pieceId) -> [{id, state, hl}]: часть разрезана поровну, каждый кусок
+  // красится по своей доле. Без slices часть закрашивается целиком по state().
+  function xRange(d) {
+    const xs = d.match(/-?\d+(\.\d+)?/g).map(Number).filter((_, i) => i % 2 === 0);
+    return [Math.min(...xs), Math.max(...xs)];
+  }
+  function sliced(r, title, list) {
+    const [x0, x1] = xRange(r.d), w = (x1 - x0) / list.length;
+    return `<clipPath id="cut-${r.key}"><path d="${r.d}"/></clipPath><g clip-path="url(#cut-${r.key})"><title>${esc(title)}</title>` +
+      list.map((s, i) => `<rect class="part cut ${s.state}${s.hl ? ' hl' : ''}" data-share="${s.id}" x="${(x0 + i * w).toFixed(1)}" y="80" width="${w.toFixed(1)}" height="430"/>`).join('') +
+      `</g><path class="edge" d="${r.d}"/>`;
+  }
+  function svg({ parts, side, state, hl, interactive, slices }) {
     const mirror = side === 'R';
     const X = x => (mirror ? 1000 - x : x);
     let shapes = '', labels = '';
     for (const r of REGIONS) {
       const pc = pieceOf(parts, r.key, side);
       if (!pc) { shapes += `<path class="part none" d="${r.d}"/>`; continue; }
-      const st = state(pc.id);
+      const st = slices ? 'free' : state(pc.id);
       const title = `${pc.part.name}${pc.part.paired ? ' (' + (side === 'L' ? 'сол' : 'оң') + ')' : ''}`;
       const on = hl && hl.has(pc.id) ? ' hl' : '';
-      shapes += `<path class="part ${st}${on}" data-piece="${pc.id}" d="${r.d}" ${interactive && st !== 'none' ? 'tabindex="0" role="button"' : ''} aria-label="${esc(title)}"><title>${esc(title)}</title></path>`;
+      if (slices) shapes += sliced(r, title, slices(pc.id));
+      else shapes += `<path class="part ${st}${on}" data-piece="${pc.id}" d="${r.d}" ${interactive && st !== 'none' ? 'tabindex="0" role="button"' : ''} aria-label="${esc(title)}"><title>${esc(title)}</title></path>`;
       const lines = r.small ? [pc.part.name] : pc.part.name.split(' ');
       const y0 = r.ly - (lines.length - 1) * (r.small ? 16 : 19) * 0.55;
-      labels += `<text class="lbl ${r.small ? 'sm ' : ''}${st}" x="${X(r.lx)}" y="${y0}">` +
+      labels += `<text class="lbl ${r.small ? 'sm ' : ''}${slices ? 'oncut' : st}" x="${X(r.lx)}" y="${y0}">` +
         lines.map((w, i) => `<tspan x="${X(r.lx)}" dy="${i ? '1.1em' : 0}">${esc(w)}</tspan>`).join('') + '</text>';
     }
     // подсвеченные куски рисуем поверх, чтобы обводка была видна целиком

@@ -43,7 +43,7 @@ h3{font:700 19px/1.25 Rubik,sans-serif;margin:0 0 6px}
 .lead{font-size:clamp(17px,1.6vw,20px);color:var(--mute);max-width:720px;margin:0 0 20px}
 .mute{color:var(--mute)}.small{font-size:14px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--mute);font-size:15px}
-.meta span{white-space:nowrap}.meta b{color:var(--ink);font-weight:600}
+.meta span{white-space:nowrap}.meta b{color:var(--ink);font-weight:600}@media(max-width:600px){.meta span{white-space:normal}}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* кнопки и формы */
@@ -201,3 +201,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 2
 @media(max-width:480px){.roles{grid-template-columns:1fr}}
 .role{display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer;font:inherit;color:inherit;border:2px solid var(--line)}
 .role b{font-size:17px}.role.on,.role:hover{border-color:var(--mine)}
+/* части, разрезанные поровну: один кусок = одна доля */
+.part.cut{stroke-width:1.5}.edge{fill:none;stroke:var(--bg);stroke-width:4;stroke-linejoin:round;pointer-events:none}
+.part.cut.hl{stroke:var(--ink);stroke-width:3}
+.lbl.oncut{stroke:var(--bg)}

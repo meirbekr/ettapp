@@ -19,6 +19,7 @@ type OrderItem struct {
 	Price  int       `json:"price"`
 	Pieces []string  `json:"pieces"`
 	Mix    []MixPart `json:"mix"`
+	Cuts   []Cut     `json:"cuts,omitempty"`
 }
 
 type Order struct {
@@ -249,7 +250,7 @@ func (s *Server) queryOrders(ctx context.Context, where string, args ...any) ([]
 		}
 		o := byID[oid]
 		x := indexes[oid][it.Slot]
-		it.Name, it.NameRU, it.Pieces, it.Mix = x.Name, x.NameRU, x.Pieces, x.Mix
+		it.Name, it.NameRU, it.Pieces, it.Mix, it.Cuts = x.Name, x.NameRU, x.Pieces, x.Mix, x.Cuts
 		o.Items = append(o.Items, it)
 		o.TotalKG = math.Round((o.TotalKG+it.KG)*10) / 10
 		o.TotalPrice += it.Price

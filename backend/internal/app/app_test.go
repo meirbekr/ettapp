@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -345,6 +346,38 @@ func TestEqualShares(t *testing.T) {
 		}
 		if len(covered) != len(valid) {
 			t.Fatalf("%s: %d of %d carcass pieces are in some share", sp.Key, len(covered), len(valid))
+		}
+	}
+}
+
+// Конь: каждая из 12 долей получает 1/12 каждой части туши.
+func TestHorseEvenCut(t *testing.T) {
+	slots := Slots("horse", 210, 4200)
+	total := map[string]float64{}
+	for _, s := range slots {
+		if s.KG != 17.5 || len(s.Cuts) != len(Parts("horse")) {
+			t.Fatalf("bad share: %+v", s)
+		}
+		sum := 0.0
+		for i, c := range s.Cuts {
+			if c.KG != slots[0].Cuts[i].KG {
+				t.Fatalf("%s: %s differs from share 1", s.ID, c.Key)
+			}
+			total[c.Key] += c.KG
+			sum += c.KG
+		}
+		if math.Abs(sum-s.KG) > 0.01 {
+			t.Fatalf("%s: cuts weigh %v, share %v", s.ID, sum, s.KG)
+		}
+	}
+	for key, want := range map[string]float64{"jal": 2.1, "neck": 14.7, "rib_L": 16.8, "rib_R": 16.8, "ortan_L": 15.75, "kari_R": 5.25} {
+		if math.Abs(total[key]-want) > 0.01 {
+			t.Errorf("%s: %v kg over all shares, want %v", key, total[key], want)
+		}
+	}
+	for _, sp := range []string{"cow", "sheep"} {
+		if Slots(sp, 240, 3000)[0].Cuts != nil {
+			t.Errorf("%s should keep the mixed shares", sp)
 		}
 	}
 }
